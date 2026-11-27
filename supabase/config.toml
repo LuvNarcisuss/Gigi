@@ -1,0 +1,11 @@
+project_id = "Gigi"
+
+[functions.register-account]
+verify_jwt = false
+
+[functions.delete-account]
+# The handler validates the caller with GoTrue before deriving the deletion subject.
+verify_jwt = false
+
+[functions.agreements]
+verify_jwt = false

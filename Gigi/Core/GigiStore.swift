@@ -1,0 +1,212 @@
+import SwiftUI
+import UIKit
+
+enum Route: Hashable {
+    case work(String), player(String), creator(String), chat(String), composer(String?), challenge(String)
+    case wallet, gifts(String), terms, privacy, community(CommunityRoute)
+}
+
+@MainActor
+final class GigiStore: ObservableObject {
+    @Published private(set) var data = CommunitySnapshot()
+    @Published private(set) var loadedSnapshot = false
+    @Published private(set) var initialLoadFailed = false
+    @Published private(set) var userID: String?
+    @Published var selectedTab = 0
+    @Published var paths = Array(repeating: [Route](), count: 4)
+    @Published private(set) var restored = false
+    private let backend = GigiBackend()
+    private let modals = ModalCenter()
+    private var listener: Task<Void, Never>?
+    private var tail: Task<Void, Never>?
+    private var sessionID = UUID()
+    private var activeActions = Set<String>()
+    private var started = false
+    private var backgroundIssue: String?
+
+    func restore() async {
+        guard !started else { return }
+        started = true
+        do { userID = try await backend.restore() }
+        catch { present(error) }
+        restored = true
+        if userID != nil { await refresh() }
+    }
+
+    func authenticate(email: String, password: String, registration: Bool) async throws {
+        if registration {
+            try await backend.register(email: email, password: password, revision: Agreements.revision)
+        } else {
+            let id = try await backend.login(email: email, password: password, acceptedRevision: Agreements.revision)
+            reset(to: id)
+            await refresh()
+        }
+    }
+    func open(_ route: Route) { paths[selectedTab].append(route) }
+
+    @discardableResult func requireAccount() -> Bool {
+        if userID != nil { return true }
+        fail("Sign in to continue.")
+        return false
+    }
+
+    func fail(_ message: String) { modals.show("Something went wrong", message) }
+    func notice(_ title: String, _ message: String, onOK: @escaping () -> Void = {}) {
+        modals.show(title, message, onOK: onOK)
+    }
+    func present(_ error: Error) {
+        if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
+        if error is SessionExpired {
+            Task {
+                do { try await backend.clear(); reset(to: nil) }
+                catch { fail("Unlock your iPhone and sign in again.") }
+            }
+        }
+        fail(Self.message(for: error))
+    }
+    static func message(for error: Error) -> String {
+        if error is ServiceProblem || error is SessionExpired || error is CommunityMediaError || error is DanceMediaError { return error.localizedDescription }
+        if let network = error as? URLError {
+            return network.code == .notConnectedToInternet ? "You are offline. Check your connection and try again." : "The connection was interrupted. Please try again."
+        }
+        return "This action could not be completed. Please try again."
+    }
+
+    func logout() {
+        Task {
+            do { try await backend.logout(); reset(to: nil) }
+            catch { present(error) }
+        }
+    }
+    func deleteAccount() {
+        guard let account = userID else { return }
+        Task {
+            do {
+                try await backend.deleteAccount()
+                reset(to: nil)
+                try MediaDraftLibrary.removeAll(for: account)
+                notice("Account deleted", "Your account has been removed.")
+            } catch { present(error) }
+        }
+    }
+    private func reset(to id: String?) {
+        listener?.cancel()
+        listener = nil
+        tail?.cancel()
+        tail = nil
+        sessionID = UUID()
+        activeActions.removeAll()
+        backgroundIssue = nil
+        paths = Array(repeating: [], count: 4)
+        selectedTab = 0
+        loadedSnapshot = false
+        initialLoadFailed = false
+        data = CommunitySnapshot()
+        userID = id
+    }
+
+    // Serialize snapshot reads and writes so a slower, older response cannot undo a later change.
+    private func synchronize(_ operation: @escaping () async throws -> CommunitySnapshot) async throws {
+        let previous = tail
+        let generation = sessionID
+        let task = Task { @MainActor in
+            await previous?.value
+            guard generation == sessionID, userID != nil else { throw CancellationError() }
+            let result = try await operation()
+            guard generation == sessionID else { throw CancellationError() }
+            data = result
+            loadedSnapshot = true
+            initialLoadFailed = false
+            backgroundIssue = nil
+        }
+        tail = Task { _ = try? await task.value }
+        try await task.value
+    }
+    func refresh() async {
+        guard userID != nil else { return }
+        do { try await synchronize { try await self.backend.snapshot() } }
+        catch { if !loadedSnapshot { initialLoadFailed = true }; present(error) }
+    }
+    private func refreshInBackground() async {
+        guard userID != nil else { return }
+        do { try await synchronize { try await self.backend.snapshot() } }
+        catch {
+            if !loadedSnapshot { initialLoadFailed = true }
+            let message = Self.message(for: error)
+            if backgroundIssue != message { backgroundIssue = message; present(error) }
+        }
+    }
+    func setActive(_ active: Bool) {
+        listener?.cancel()
+        listener = nil
+        guard active, userID != nil else { return }
+        let generation = sessionID
+        listener = Task {
+            var delay = 2
+            while !Task.isCancelled, generation == sessionID {
+                await refreshInBackground()
+                do {
+                    try await backend.observeMessages { [weak self] in await self?.refreshInBackground() }
+                } catch {
+                    if Task.isCancelled { return }
+                    if error is SessionExpired { present(error); return }
+                }
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                delay = min(delay * 2, 30)
+            }
+        }
+    }
+    func mutate(_ action: String, _ fields: [String: String]) async throws {
+        guard userID != nil else { throw ServiceProblem("Sign in to continue.") }
+        try await synchronize { try await self.backend.action(action, fields: fields) }
+    }
+    func perform(_ action: String, _ fields: [String:String], completion: (() -> Void)? = nil) {
+        guard requireAccount() else { return }
+        let key = action + "|" + (fields["id"] ?? "")
+        guard activeActions.insert(key).inserted else { return }
+        let generation = sessionID
+        Task {
+            defer { if generation == sessionID { activeActions.remove(key) } }
+            do { try await mutate(action, fields); completion?() }
+            catch { present(error) }
+        }
+    }
+    func upload(_ file: URL, kind: String) async throws -> String { try await backend.upload(file, kind: kind) }
+    func mediaURL(_ reference: String) async throws -> URL { try await backend.mediaURL(reference) }
+}
+
+@MainActor
+private final class ModalCenter {
+    private struct Notice { let title: String; let body: String; let onOK: () -> Void }
+    private var pending: [Notice] = []
+    private var current: Notice?
+
+    func show(_ title: String, _ body: String, onOK: @escaping () -> Void = {}) {
+        guard current?.body != body, !pending.contains(where: { $0.body == body }) else { return }
+        pending.append(Notice(title: title, body: body, onOK: onOK))
+        displayNext()
+    }
+
+    private func displayNext() {
+        guard current == nil, let next = pending.first else { return }
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive })?.windows.first(where: { $0.isKeyWindow }),
+              var presenter = window.rootViewController else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.displayNext() }
+            return
+        }
+        while let visible = presenter.presentedViewController { presenter = visible }
+        guard !(presenter is UIAlertController), !presenter.isBeingDismissed, presenter.viewIfLoaded?.window != nil else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.displayNext() }
+            return
+        }
+        current = pending.removeFirst()
+        let dialog = UIAlertController(title: next.title, message: next.body, preferredStyle: .alert)
+        dialog.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in
+            next.onOK()
+            self?.current = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.displayNext() }
+        })
+        presenter.present(dialog, animated: true)
+    }
+}

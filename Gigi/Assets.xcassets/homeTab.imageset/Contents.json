@@ -1,0 +1,23 @@
+{
+  "images": [
+    {
+      "idiom": "universal",
+      "scale": "1x",
+      "filename": "homeTab-1.png"
+    },
+    {
+      "idiom": "universal",
+      "scale": "2x",
+      "filename": "homeTab-2.png"
+    },
+    {
+      "idiom": "universal",
+      "scale": "3x",
+      "filename": "homeTab-3.png"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

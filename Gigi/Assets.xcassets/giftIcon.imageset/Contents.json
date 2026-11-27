@@ -1,0 +1,23 @@
+{
+  "images": [
+    {
+      "idiom": "universal",
+      "scale": "1x",
+      "filename": "giftIcon-1.png"
+    },
+    {
+      "idiom": "universal",
+      "scale": "2x",
+      "filename": "giftIcon-2.png"
+    },
+    {
+      "idiom": "universal",
+      "scale": "3x",
+      "filename": "giftIcon-3.png"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

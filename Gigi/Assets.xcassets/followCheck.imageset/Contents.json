@@ -1,0 +1,23 @@
+{
+  "images": [
+    {
+      "idiom": "universal",
+      "scale": "1x",
+      "filename": "followCheck-1.png"
+    },
+    {
+      "idiom": "universal",
+      "scale": "2x",
+      "filename": "followCheck-2.png"
+    },
+    {
+      "idiom": "universal",
+      "scale": "3x",
+      "filename": "followCheck-3.png"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

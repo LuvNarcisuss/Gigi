@@ -1,0 +1,18 @@
+Privacy Policy
+Effective November 27, 2026
+
+Account and profile
+Gigi uses your email to authenticate your account through its dedicated Supabase project. Your sign-in password is handled by the authentication provider. Your account handle, public profile, and approved posts can be visible to other members. Your email is separate from your public profile.
+
+Media and communication
+When you choose to share content, Gigi sends the selected photo, video, voice recording, caption, or message to its service. Other users can view approved public works. Direct messages are provided to the conversation participants. Access to camera and microphone is requested when a feature needs them.
+
+Activity and account records
+Gigi keeps follows, likes, saves, comments, blocks, reports, views, and coin activity to provide the actions you request. The service processes requests to protect accounts and enforce access rules. Purchase fulfillment, when available, uses Apple transaction information to validate and credit the appropriate account.
+
+Storage and control
+Gigi stores your session securely on your iPhone. Unsubmitted media drafts may remain on the device. You may edit your profile, delete your own works, manage blocked accounts, or use Delete Account in Settings. Deletion removes the account and associated active application data. The service provider may retain limited backups or records where required.
+
+Operator
+
+Privacy contact email
