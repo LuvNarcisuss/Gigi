@@ -2,15 +2,11 @@ import AVFAudio
 import PhotosUI
 import SwiftUI
 
-private enum MessageTime {
+enum MessageTime {
     static let plain = ISO8601DateFormatter()
-    static let fractional: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
+    static let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
-    static func date(_ value: String) -> Date { fractional.date(from: value) ?? plain.date(from: value) ?? .distantPast }
+    static func date(_ value: String) -> Date { (try? fractional.parse(value)) ?? plain.date(from: value) ?? .distantPast }
 
     static func label(_ value: String, short: Bool = false) -> String {
         let date = date(value)
@@ -25,51 +21,62 @@ private enum MessageTime {
 struct MessagesScreen: View {
     @EnvironmentObject private var app: GigiStore
     @State private var markAll = false
-    private struct Conversation: Identifiable {
-        let id: String
-        let last: DirectMessage
-        let unread: Int
-    }
+    @State private var deletion: InboxConversation?
+    @ObservedObject private var outbox = CommunityOutbox.shared
 
-    private var conversations: [Conversation] {
+    private var conversations: [InboxConversation] {
         guard let owner = app.userID else { return [] }
+        let preferences = Dictionary(uniqueKeysWithValues: (app.data.threadPreferences ?? []).map { ($0.peerID, $0) })
         let groups = Dictionary(grouping: app.data.messages.filter { $0.senderID == owner || $0.recipientID == owner }) {
             $0.senderID == owner ? $0.recipientID : $0.senderID
         }
-        return groups.compactMap { peer, messages in
-            guard !app.data.blocked.contains(peer),
-                  let last = messages.max(by: { MessageTime.date($0.createdAt) < MessageTime.date($1.createdAt) }) else { return nil }
-            return Conversation(id: peer, last: last, unread: messages.filter { $0.recipientID == owner && !$0.read }.count)
-        }.sorted { MessageTime.date($0.last.createdAt) > MessageTime.date($1.last.createdAt) }
+        return groups.compactMap { peer, messages -> InboxConversation? in
+            // Snapshots order messages by the server's creation timestamp and message ID.
+            guard !app.data.blocked.contains(peer), app.data.dancers.first(where: { $0.id == peer })?.canMessage == true,
+                  let last = messages.last else { return nil }
+            let preference = preferences[peer]
+            return InboxConversation(id: peer, last: last,
+                                     unreadCount: messages.filter { $0.recipientID == owner && !$0.read }.count,
+                                     pinnedAt: preference?.pinnedAt.map { MessageTime.date($0) },
+                                     markedUnread: preference?.markedUnread ?? false)
+        }.sorted(by: InboxConversation.precedes)
     }
 
-    private var friends: [Dancer] {
-        let followed = Set(app.data.following)
+    private func contacts(for threads: [InboxConversation]) -> [Dancer] {
+        let contactIDs = Set(app.data.following).union(threads.map(\.id))
         let blocked = Set(app.data.blocked)
-        return app.data.dancers.filter { followed.contains($0.id) && !blocked.contains($0.id) && $0.id != app.userID }
+        return app.data.dancers.filter { contactIDs.contains($0.id) && $0.canMessage && !blocked.contains($0.id) && $0.id != app.userID }
     }
 
     var body: some View {
-        ScrollView {
+        let threads = conversations
+        let contacts = self.contacts(for: threads)
+        let localIDs = outbox.localPeers(owner: app.userID).subtracting(threads.map(\.id))
+        let unsent = app.data.dancers.filter { localIDs.contains($0.id) && $0.canMessage && !app.data.blocked.contains($0.id) }
+        List {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     DanceTitle("Messages")
                     Spacer()
                     Button {
-                        if app.requireAccount() { markAll = true }
+                        guard app.requireAccount() else { return }
+                        if threads.contains(where: { $0.isUnread }) {
+                            markAll = true
+                        } else {
+                            app.notice("All caught up", "All your messages are already read.")
+                        }
                     } label: {
                         CommunityIcon(name: "clearInbox", size: 22).frame(width: 44, height: 44).contentShape(Rectangle())
                     }
-                    .disabled(!conversations.contains { $0.unread > 0 })
                     .accessibilityLabel("Mark all as read")
                 }.padding(.horizontal, 16)
-                if app.userID != nil && friends.isEmpty {
+                if app.userID != nil && contacts.isEmpty && threads.isEmpty && unsent.isEmpty {
                     welcomeCard
                         .padding(.horizontal, 16)
-                } else if !friends.isEmpty {
+                } else if !contacts.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(spacing: 12) {
-                            ForEach(app.ordered(friends, list: "inbox-contacts", tab: 2, id: \.id)) { dancer in
+                            ForEach(app.ordered(contacts, list: "inbox-contacts", tab: 2, id: \.id)) { dancer in
                                 Button { app.open(.chat(dancer.id)) } label: {
                                     CommunityAvatar(dancer: dancer, size: 53)
                                         .overlay(alignment: .bottom) {
@@ -82,50 +89,65 @@ struct MessagesScreen: View {
                         }.padding(.horizontal, 16)
                     }.scrollIndicators(.hidden)
                 }
-                if !friends.isEmpty || !conversations.isEmpty {
+                if !contacts.isEmpty || !threads.isEmpty {
                     Divider().overlay(.white.opacity(0.2))
                 }
                 if app.userID == nil {
                     CommunityEmpty(title: "Sign in to read your messages", actionTitle: "Sign In") { _ = app.requireAccount() }
-                } else if conversations.isEmpty {
-                    if !friends.isEmpty {
+                } else if threads.isEmpty && unsent.isEmpty {
+                    if !contacts.isEmpty {
                         CommunityEmpty(title: "No conversations yet")
                     }
-                } else {
-                    LazyVStack(spacing: 4) {
-                        ForEach(conversations) { thread in
-                            let dancer = app.data.dancers.first { $0.id == thread.id }
-                            HStack(spacing: 10) {
-                                Button { app.open(.creator(thread.id)) } label: { CommunityAvatar(dancer: dancer) }
-                                    .accessibilityLabel("View \(dancer?.name ?? "dancer") profile")
-                                Button { app.open(.chat(thread.id)) } label: {
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 5) {
-                                            Text(dancer?.name ?? "Dancer").font(.headline)
-                                            Text(preview(thread.last)).font(.subheadline).foregroundStyle(.gray).lineLimit(1)
-                                        }
-                                        Spacer()
-                                        VStack(alignment: .trailing, spacing: 5) {
-                                            Text(MessageTime.label(thread.last.createdAt, short: true)).font(.caption).foregroundStyle(.gray)
-                                            if thread.unread > 0 {
-                                                Text("\(thread.unread)").font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 2)
-                                                    .background(.orange, in: Capsule())
-                                            }
-                                        }
-                                    }.contentShape(Rectangle())
-                                }.accessibilityIdentifier("messages.thread." + thread.id)
-                            }.padding(.vertical, 8)
-                        }
-                    }.padding(.horizontal, 16)
                 }
             }
-            .padding(.vertical, 10)
+            .padding(.top, 10)
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.black)
+
+            if !unsent.isEmpty {
+                Section("Unsent") {
+                    ForEach(unsent) { dancer in
+                        Button { app.open(.chat(dancer.id)) } label: {
+                            HStack(spacing: 12) {
+                                CommunityAvatar(dancer: dancer, size: 44)
+                                Text(dancer.name).font(.headline)
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                            }.contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("messages.thread." + dancer.id)
+                    }
+                }.listRowBackground(Color.black)
+            }
+            ForEach(threads) { thread in
+                InboxConversationRow(thread: thread) { deletion = thread }
+            }
+            .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.black)
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .buttonStyle(.plain).refreshable { await app.refresh(reorderLists: true) }
         .communityPage("").toolbar(.hidden, for: .navigationBar)
-        .confirmationDialog("Mark all conversations as read?", isPresented: $markAll, titleVisibility: .visible) {
+        .onAppear {
+            outbox.activate(app.userID, store: app)
+            outbox.reconcile(app.data.messages, store: app)
+        }
+        .onChange(of: app.data.messages.map(\.id)) { _, _ in outbox.reconcile(app.data.messages, store: app) }
+        .alert("Mark all conversations as read?", isPresented: $markAll) {
             Button("Mark All as Read") { app.perform("read", ["id": "all"]) }
             Button("Cancel", role: .cancel) {}
+        }
+        .alert("Delete this conversation?", isPresented: Binding(get: { deletion != nil }, set: { if !$0 { deletion = nil } }),
+               presenting: deletion) { thread in
+            Button("Delete", role: .destructive) {
+                app.perform("deleteChat", ["id": thread.id, "through": thread.last.id])
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("This removes the chat history from your inbox only.")
         }
     }
 
@@ -135,9 +157,11 @@ struct MessagesScreen: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Welcome to Messages")
                         .font(.system(.title2, design: .rounded, weight: .bold))
+                        .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     Text("Follow a dancer to add your first friend.")
                         .font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                        .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Image("clipDancers").resizable().scaledToFit()
@@ -152,14 +176,6 @@ struct MessagesScreen: View {
                     in: RoundedRectangle(cornerRadius: 18))
         .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Palette.mint.opacity(0.25)) }
     }
-
-    private func preview(_ message: DirectMessage) -> String {
-        switch message.kind {
-        case "image": return "Photo"
-        case "voice": return "Voice message"
-        default: return message.text
-        }
-    }
 }
 
 struct FindDancersScreen: View {
@@ -167,12 +183,10 @@ struct FindDancersScreen: View {
     @State private var search = ""
 
     private var dancers: [Dancer] {
-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         let blocked = Set(app.data.blocked)
         return app.data.dancers.filter { dancer in
-            dancer.id != app.userID && !dancer.isStudioPublisher && !blocked.contains(dancer.id)
-                && (query.isEmpty || dancer.name.localizedCaseInsensitiveContains(query)
-                    || ("@" + dancer.handle).localizedCaseInsensitiveContains(query))
+            dancer.id != app.userID && dancer.canMessage && !blocked.contains(dancer.id)
+                && dancer.matchesSearch(search)
         }
     }
 
@@ -232,7 +246,9 @@ struct ChatScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var audio = ChatAudio()
     @ObservedObject private var outbox = CommunityOutbox.shared
-    @State private var text = ""
+    @State private var conversationOwner: String?
+    private var ownsComposer: Bool { conversationOwner != nil && conversationOwner == app.userID }
+    private var text: String { ownsComposer ? outbox.draft(for: id, owner: conversationOwner) : "" }
     @State private var photo: PhotosPickerItem?
     @State private var selectedPhoto: ChatPhoto?
     @State private var actionsExpanded = false
@@ -250,20 +266,21 @@ struct ChatScreen: View {
         guard let owner = app.userID else { return [] }
         return app.data.messages.filter {
             ($0.senderID == owner && $0.recipientID == id) || ($0.senderID == id && $0.recipientID == owner)
-        }.sorted { MessageTime.date($0.createdAt) < MessageTime.date($1.createdAt) }
+        }
     }
     private var pending: [OutgoingMessage] {
         let delivered = Set(messages.map(\.id))
-        return outbox.items.filter { $0.peer == id && !delivered.contains($0.id) }
+        return outbox.pending(for: id, owner: app.userID).filter { !delivered.contains($0.id) }
     }
     private var unread: [String] { messages.filter { $0.senderID == id && !$0.read }.map(\.id) }
+    private var markedUnread: Bool { app.data.threadPreferences?.first { $0.peerID == id }?.markedUnread == true }
     private var bottomID: String? { pending.last?.id ?? messages.last?.id }
 
     var body: some View {
         Group {
             if app.userID == nil {
                 CommunityEmpty(title: "Sign in to send a message", actionTitle: "Sign In") { _ = app.requireAccount() }
-            } else if blocked || peer == nil {
+            } else if blocked || peer?.canMessage != true {
                 SharedRecovery(message: "This conversation is unavailable.")
             } else {
                 VStack(spacing: 0) {
@@ -289,7 +306,9 @@ struct ChatScreen: View {
         }
         .onAppear {
             active = true
-            outbox.activate(app.userID)
+            conversationOwner = app.userID
+            outbox.activate(app.userID, store: app)
+            outbox.reconcile(messages, store: app)
             audio.fail = { app.fail($0) }
             markRead()
         }
@@ -299,9 +318,17 @@ struct ChatScreen: View {
             if preview == nil { audio.close() }
         }
         .onChange(of: editingMessage) { _, editing in if editing { actionsExpanded = false } }
-        .onChange(of: app.userID) { _, _ in audio.close() }
+        .onChange(of: app.userID) { _, _ in
+            conversationOwner = nil
+            selectedPhoto = nil
+            preview = nil
+            photo = nil
+            choosingPhoto = false
+            audio.close()
+        }
         .onChange(of: unread) { _, _ in markRead() }
-        .onChange(of: messages.map(\.id)) { _, _ in outbox.reconcile(messages) }
+        .onChange(of: markedUnread) { _, _ in markRead() }
+        .onChange(of: messages.map(\.id)) { _, _ in outbox.reconcile(messages, store: app) }
         .onChange(of: phase) { _, new in
             if new == .background { actionsExpanded = false }
             if new != .active { audio.finishRecording(); audio.stopPlayback() }
@@ -309,7 +336,7 @@ struct ChatScreen: View {
         }
         .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
         .task(id: photo) {
-            guard let photo, let owner = app.userID else { return }
+            guard let photo, let owner = conversationOwner, ownsComposer else { return }
             do {
                 let file = try await CommunityPhoto.file(for: photo)
                 guard active, !Task.isCancelled, app.userID == owner, !blocked else {
@@ -317,13 +344,14 @@ struct ChatScreen: View {
                     return
                 }
                 outbox.enqueue(peer: id, kind: "image", text: "", file: file, store: app)
+                try? FileManager.default.removeItem(at: file)
                 self.photo = nil
             } catch { if !Task.isCancelled { app.fail(CommunityMediaError.image.localizedDescription) } }
         }
         .fullScreenCover(item: $selectedPhoto) { item in
             ZStack(alignment: .topTrailing) {
                 Color.black.ignoresSafeArea()
-                Artwork(item.id).ignoresSafeArea(.container)
+                Artwork(item.id, fit: .fit).ignoresSafeArea(.container)
                 Button { selectedPhoto = nil } label: {
                     CommunityIcon(name: "closeIcon", size: 27)
                         .frame(width: 44, height: 44).contentShape(Rectangle()).padding()
@@ -351,15 +379,15 @@ struct ChatScreen: View {
                     ForEach(pending) { item in
                         VStack(alignment: .trailing, spacing: 3) {
                             bubble(isMine: true) {
-                                if item.kind == "image", let file = item.file, let image = UIImage(contentsOfFile: file.path) {
+                                if item.kind == "image", let file = outbox.attachment(for: item), let image = UIImage(contentsOfFile: file.path) {
                                     Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: 180, maxHeight: 180)
                                 } else { Text(item.kind == "voice" ? "Voice message" : item.text) }
                             }
-                            if item.sending {
+                            if outbox.isSending(item.id) {
                                 ProgressView().controlSize(.mini).accessibilityLabel("Sending")
                             } else {
                                 HStack {
-                                    Button("Discard") { outbox.discard(item.id) }
+                                    Button("Discard") { outbox.discard(item.id, store: app) }
                                     Button("Retry") { outbox.send(item.id, store: app) }
                                 }.font(.caption.bold()).foregroundStyle(Palette.mint).frame(minHeight: 44)
                             }
@@ -439,7 +467,7 @@ struct ChatScreen: View {
                 Spacer()
                 Button("Discard") { audio.discardRecording() }
                 Button("Send") {
-                    if let file = audio.takeRecording() { outbox.enqueue(peer: id, kind: "voice", text: "", file: file, store: app) }
+                    if ownsComposer, outbox.enqueue(peer: id, kind: "voice", text: "", file: file, store: app) { audio.discardRecording() }
                 }.bold()
             }.font(.subheadline).frame(minHeight: 44)
         } else {
@@ -455,7 +483,9 @@ struct ChatScreen: View {
                     Label("Recording…", systemImage: "waveform").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     HStack(spacing: 3) {
-                        TextField("Say hi…", text: $text, axis: .vertical).lineLimit(1...4)
+                        TextField("Say hi…", text: Binding(get: { text }, set: { value in
+                            if ownsComposer { outbox.setDraft(value, peer: id, store: app) }
+                        }), axis: .vertical).lineLimit(1...4)
                             .foregroundStyle(.black).padding(.leading, 12)
                             .focused($editingMessage)
                             .accessibilityIdentifier("chat.message.draft")
@@ -507,7 +537,7 @@ struct ChatScreen: View {
 
     private func openPreview(_ mode: ChatCallMode) {
         guard showingThread, !checkingPreview, !audio.recording, !audio.requesting, preview == nil,
-              let owner = app.userID, owner != id, !blocked, peer != nil else { return }
+              let owner = app.userID, owner != id, !blocked, peer?.canMessage == true else { return }
         checkingPreview = true
         actionsExpanded = false
         editingMessage = false
@@ -516,7 +546,7 @@ struct ChatScreen: View {
             defer { checkingPreview = false }
             do {
                 try await app.verifyChatPreview(peer: id, owner: owner)
-                guard showingThread, phase == .active, app.userID == owner, !blocked, let peer,
+                guard showingThread, phase == .active, app.userID == owner, !blocked, let peer, peer.canMessage,
                       !audio.recording, !audio.requesting, selectedPhoto == nil else { return }
                 audio.stopPlayback()
                 preview = ChatPreviewSelection(id: mode, owner: owner, dancer: peer)
@@ -528,11 +558,10 @@ struct ChatScreen: View {
 
     private func sendText() {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty, app.requireAccount() else { return }
+        guard ownsComposer, !body.isEmpty, app.requireAccount() else { return }
         guard body.unicodeScalars.count <= 4000 else { app.fail("Use up to 4,000 characters per message."); return }
         actionsExpanded = false
         outbox.enqueue(peer: id, kind: "text", text: body, file: nil, store: app)
-        text = ""
     }
 
     private func microphone() {
@@ -547,12 +576,18 @@ struct ChatScreen: View {
     }
 
     private func markRead() {
-        guard active, phase == .active, !unread.isEmpty, !blocked, !reading else { return }
+        guard showingThread, phase == .active, !unread.isEmpty || markedUnread,
+              !blocked, !reading, let through = messages.last?.id else { return }
         reading = true
         Task {
-            defer { reading = false }
-            do { try await app.mutate("read", ["id": id]) }
-            catch { app.present(error) }
+            do {
+                try await app.mutate("read", ["id": id, "through": through])
+                reading = false
+                if messages.last?.id != through { markRead() }
+            } catch {
+                reading = false
+                app.present(error)
+            }
         }
     }
 }

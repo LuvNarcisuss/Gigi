@@ -1,0 +1,157 @@
+{
+  "date": "2026-11-30",
+  "environment": "Hosted Gigi community, ordinary application HTTP and private media endpoints",
+  "fresh_test_accounts": 2,
+  "checks": 35,
+  "passed": 35,
+  "failed": 0,
+  "cleanup": "Both test members self-deleted and subsequent password sign-ins were rejected. The temporary credential recovery file was removed.",
+  "ui": "No simulator was used for these service checks.",
+  "network": "Two TLS EOF events were recovered through bounded retries for repeatable operations.",
+  "observations": [
+    "The new inbox conversation preferences, unilateral deletion boundary, new-message revival and manual unread reminder passed the isolated two-member journey.",
+    "The sender and recipient can exchange and download matching image and MPEG-4 audio bytes. Device capture and playback were outside this service run."
+  ],
+  "assertions": [
+    {
+      "check": "Two distinct QA members registered, consented, and signed in",
+      "passed": true
+    },
+    {
+      "check": "New member starts with zero coins, followers, follows, private messages and saved works",
+      "passed": true
+    },
+    {
+      "check": "Updated public name, city, biography, avatar and cover visible to second member",
+      "passed": true
+    },
+    {
+      "check": "Mutual follows match both following and follower lists",
+      "passed": true
+    },
+    {
+      "check": "Unfollow removes one direction without erasing reciprocal relationship",
+      "passed": true
+    },
+    {
+      "check": "One-way follow remains an eligible friend before any exchange",
+      "passed": true
+    },
+    {
+      "check": "Text message arrives once, with correct sender, recipient, body and initial unread flag",
+      "passed": true
+    },
+    {
+      "check": "Reading a peer conversation persists the read flag",
+      "passed": true
+    },
+    {
+      "check": "Recipient reads voice message and downloads byte-identical private attachment",
+      "passed": true
+    },
+    {
+      "check": "Recipient reads image message and downloads byte-identical private attachment",
+      "passed": true
+    },
+    {
+      "check": "Mark all as read persists for both incoming attachments",
+      "passed": true
+    },
+    {
+      "check": "Daily claim grants ten coins once and repeated claim preserves the balance",
+      "passed": true
+    },
+    {
+      "check": "First photo submission is pending and retry costs exactly one ten-coin publishing unlock",
+      "passed": true
+    },
+    {
+      "check": "Pending photo remains visible only to its author in the two-member journey",
+      "passed": true
+    },
+    {
+      "check": "Fresh wallet activity records one daily credit and one publishing debit",
+      "passed": true
+    },
+    {
+      "check": "Author removes their own pending post",
+      "passed": true
+    },
+    {
+      "check": "Reporting peer creates active report and hides peer and prior chat for reporter",
+      "passed": true
+    },
+    {
+      "check": "Peer account retains its own conversation after report",
+      "passed": true
+    },
+    {
+      "check": "Withdrawal restores peer, prior messages and following without leaving a report",
+      "passed": true
+    },
+    {
+      "check": "Block stored on acting member; both sides lose visible chat and follow relationship",
+      "passed": true
+    },
+    {
+      "check": "Unblocking restores retained messages without recreating follows or reports",
+      "passed": true
+    },
+    {
+      "check": "Following a dancer adds a personal contact without manufacturing new messages",
+      "passed": true
+    },
+    {
+      "check": "Pin is personal and repeated pin retains the original timestamp",
+      "passed": true
+    },
+    {
+      "check": "Unpin removes the timestamp and repinning records a new pin",
+      "passed": true
+    },
+    {
+      "check": "Bounded Mark Read preserves the newer unread incoming message",
+      "passed": true
+    },
+    {
+      "check": "Manual unread belongs only to the reader and does not change remote message receipts",
+      "passed": true
+    },
+    {
+      "check": "Mark All As Read clears personal reminders and incoming unread flags",
+      "passed": true
+    },
+    {
+      "check": "Deleting the visible thread clears only the actor history, pin and manual reminder",
+      "passed": true
+    },
+    {
+      "check": "Peer retains all earlier messages and both personal preferences after deletion",
+      "passed": true
+    },
+    {
+      "check": "Deleting the history preserves the separate friend relationship",
+      "passed": true
+    },
+    {
+      "check": "A new incoming message restores the thread with exactly one new unread message for the actor",
+      "passed": true
+    },
+    {
+      "check": "Replaying a stale confirmed delete preserves the newer message",
+      "passed": true
+    },
+    {
+      "check": "Logout and email sign-in restore retained private conversation",
+      "passed": true
+    },
+    {
+      "check": "Temporary account 1 deleted and its own login rejected",
+      "passed": true
+    },
+    {
+      "check": "Temporary account 2 deleted and its own login rejected",
+      "passed": true
+    }
+  ]
+}

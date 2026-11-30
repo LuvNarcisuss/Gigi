@@ -36,6 +36,15 @@ struct MediaDraftLibrary {
     let folder: URL
     private var manifest: URL { folder.appendingPathComponent("draft.json") }
 
+    struct SavedPost: Identifiable {
+        let library: MediaDraftLibrary
+        let draft: DanceDraft
+        let modified: Date
+        var id: URL { library.folder }
+    }
+
+    private init(folder: URL) { self.folder = folder }
+
     private static func accountDirectory(_ accountID: String) throws -> URL {
         guard !accountID.isEmpty else { throw DanceMediaError("Sign in to access your draft.") }
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
@@ -45,6 +54,10 @@ struct MediaDraftLibrary {
     private static func hash(_ key: String) -> String {
         SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
     }
+
+    func belongs(to account: String) -> Bool {
+        !account.isEmpty && folder.deletingLastPathComponent().lastPathComponent == Self.hash(account)
+    }
     static func removeAll(for accountID: String) throws {
         let dir = try accountDirectory(accountID)
         if FileManager.default.fileExists(atPath: dir.path) { try FileManager.default.removeItem(at: dir) }
@@ -52,9 +65,44 @@ struct MediaDraftLibrary {
 
     init(account: String, challengeID: String?, revision: Work?) throws {
         let key = revision.map { "revision-\($0.id)" } ?? challengeID.map { "challenge-\($0)" } ?? "post"
-        folder = try Self.accountDirectory(account).appendingPathComponent(Self.hash(key), isDirectory: true)
+        let directory = try Self.accountDirectory(account)
+        var destination = directory.appendingPathComponent(Self.hash(key), isDirectory: true)
+        if revision == nil, let challengeID {
+            // A detached draft can still own the old challenge directory and all its media.
+            if let existing = try Self.savedPosts(in: directory).first(where: { $0.draft.challengeID == challengeID }) {
+                destination = existing.library.folder
+            } else {
+                var slot = 0
+                while FileManager.default.fileExists(atPath: destination.appendingPathComponent("draft.json").path) {
+                    slot += 1
+                    destination = directory.appendingPathComponent(Self.hash("\(key)-\(slot)"), isDirectory: true)
+                }
+            }
+        }
+        folder = destination
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                 attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+    }
+
+    static func savedPosts(for account: String) throws -> [SavedPost] {
+        try savedPosts(in: accountDirectory(account))
+    }
+
+    private static func savedPosts(in directory: URL) throws -> [SavedPost] {
+        guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
+        let folders = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey],
+                                                                  options: [.skipsHiddenFiles])
+        return try folders.compactMap { folder -> SavedPost? in
+            let store = Self(folder: folder)
+            guard FileManager.default.fileExists(atPath: store.manifest.path) else { return nil }
+            let bytes = try Data(contentsOf: store.manifest)
+            guard let draft = try? JSONDecoder().decode(DanceDraft.self, from: bytes),
+                  folder.lastPathComponent != hash("revision-\(draft.id)") else { return nil }
+            let modified = try store.manifest.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            return SavedPost(library: store, draft: draft, modified: modified ?? .distantPast)
+        }.sorted {
+            $0.modified == $1.modified ? $0.id.path < $1.id.path : $0.modified > $1.modified
+        }
     }
 
     func restore(challengeID: String?, revision: Work?) throws -> DanceDraft {

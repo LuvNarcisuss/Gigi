@@ -1,0 +1,7 @@
+PASS Drafts survive restart, remain discoverable, and stay separate by peer.
+PASS Failed text, unchanged message ID and both members' privacy survive logout and restart.
+PASS Retry waits for an eligible recipient and records the same message once after concurrent taps.
+PASS Photo and voice bytes survive losing their temporary originals, retry reuses the uploaded reference, and discard or acknowledgement removes staged bytes.
+PASS Only the current sender's authoritative snapshot removes a previously failed row.
+PASS Account deletion is repeatable and keeps another member's data intact.
+PASS An unreadable manifest is reported and preserved.

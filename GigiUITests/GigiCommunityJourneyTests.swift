@@ -21,10 +21,16 @@ final class GigiCommunityJourneyTests: XCTestCase {
         let me = try await member.create()
         let other = try await peer.create()
         let suffix = String(other.prefix(6))
-        let peerName = "Studio Partner " + suffix
-        let hello = "Ready for practice " + suffix
+        let inboxJourney = scope == .friends || scope == .swipe
+        let peerName = inboxJourney ? "Robin Porter" : "Studio Partner " + suffix
+        let hello = inboxJourney ? "Are you joining the next practice?" : "Ready for practice " + suffix
         let reply = "See you in the studio " + suffix
-        _ = try await peer.action("profile", ["name": peerName, "city": "Lisbon", "bio": "Practicing footwork."])
+        var profile = ["name": peerName, "city": "Lisbon", "bio": "Practicing footwork."]
+        if inboxJourney, let portrait = environment["GIGI_QA_PORTRAIT_JPEG"] ?? environment["TEST_RUNNER_GIGI_QA_PORTRAIT_JPEG"],
+           let jpeg = Data(base64Encoded: portrait) {
+            profile["avatar"] = try await peer.uploadPhoto(jpeg)
+        }
+        _ = try await peer.action("profile", profile)
         _ = try await peer.action("follow", ["id": me, "enabled": "true"])
         if scope != .friends { _ = try await peer.send(hello, to: me) }
 
@@ -48,16 +54,104 @@ final class GigiCommunityJourneyTests: XCTestCase {
                 try ui.leaveStudioPreview()
             }
             try ui.signIn(email: member.email, password: member.password, owner: me)
+            if scope == .swipe {
+                let newerPeer = try CommunityQAAccount(role: "RECENT_PEER")
+                addTeardownBlock { try await newerPeer.cleanup() }
+                let newerID = try await newerPeer.create()
+                _ = try await newerPeer.action("profile", ["name": "Alex Mercer"])
+                _ = try await newerPeer.send("Class starts at six.", to: me)
+                _ = try await member.action("follow", ["id": other, "enabled": "true"])
+                try ui.openInbox(peer: peerName)
+                try ui.expectConversationOrder([newerID, other])
+                try ui.performSwipeAction("pin", label: "Pin", peer: other, captureAs: "ConversationSwipe")
+                try ui.expectConversationOrder([other, newerID])
+                try await member.verify("Pinned conversation saved for the member") { $0.preference(other)?.pinnedAt != nil }
+                try await peer.verify("Pin belongs only to the member") { $0.preference(me)?.pinnedAt == nil }
+
+                try ui.performSwipeAction("read", label: "Mark Read", peer: other)
+                try await member.verify("Only the selected peer’s incoming messages are read") {
+                    $0.messages.contains { $0.senderID == other && $0.read } &&
+                    $0.messages.contains { $0.senderID == newerID && !$0.read }
+                }
+                try ui.performSwipeAction("read", label: "Mark Unread", peer: other)
+                try await member.verify("Private unread reminder saved") { $0.preference(other)?.markedUnread == true }
+                try await peer.verify("Manual unread keeps the sender’s existing read receipt") {
+                    $0.messages.contains { $0.text == hello && $0.read } && $0.preference(me)?.markedUnread != true
+                }
+
+                try ui.logOut()
+                try ui.signIn(email: member.email, password: member.password, owner: me)
+                try ui.openInbox(peer: peerName)
+                try ui.expectConversationOrder([other, newerID])
+                try ui.performSwipeAction("read", label: "Mark Read", peer: other)
+                try await member.verify("Restored manual reminder can be cleared from its row") {
+                    $0.preference(other)?.markedUnread != true
+                }
+                try ui.performSwipeAction("read", label: "Mark Unread", peer: other)
+                try ui.markNewMessageRead(hello)
+                try await member.verify("Mark all clears private reminders and incoming unread messages") {
+                    $0.preference(other)?.markedUnread != true && $0.messages.allSatisfy(\.read)
+                }
+                try ui.performSwipeAction("read", label: "Mark Unread", peer: other)
+                try ui.performSwipeAction("pin", label: "Unpin", peer: other)
+                try ui.expectConversationOrder([newerID, other])
+                try ui.openConversation(peer: other, containing: hello)
+                try await member.verify("Opening the conversation clears its manual reminder") {
+                    $0.preference(other)?.markedUnread != true && $0.preference(other)?.pinnedAt == nil
+                }
+
+                try ui.deleteChat(peer: other, confirm: false)
+                try await member.verify("Cancel keeps the conversation") { $0.messages.contains { $0.text == hello } }
+                try ui.deleteChat(peer: other, confirm: true)
+                try ui.expectHiddenThread(peer: other, friendName: peerName)
+                try await member.verify("Deleting hides only this member’s selected thread") {
+                    !$0.messages.contains { $0.senderID == other } && $0.messages.contains { $0.senderID == newerID }
+                }
+                try await peer.verify("Other participant retains the original message") { $0.messages.contains { $0.text == hello } }
+
+                let next = "The studio is open again."
+                _ = try await peer.send(next, to: me)
+                try ui.expectConversationOrder([other, newerID])
+                try ui.openConversation(peer: other, containing: next, excluding: hello)
+                try ui.beginDeleteChat(peer: other)
+                let concurrentID = try await peer.send("One more rehearsal tomorrow.", to: me)
+                try ui.finishDeleteChat(confirm: true)
+                try await member.verify("A message arriving during confirmation survives the deletion") {
+                    $0.messages.contains { $0.id == concurrentID } &&
+                    !$0.messages.contains { $0.text == next || $0.text == hello }
+                }
+                try ui.openConversation(peer: other, containing: "One more rehearsal tomorrow.", excluding: next)
+                try ui.logOut()
+                return
+            }
             if scope == .friends {
                 let directory = try await member.snapshot()
-                let friend = try XCTUnwrap(directory.dancers.first { $0.handle == "aria.vale" })
+                let friend = try XCTUnwrap(directory.dancers.first { $0.id == other })
                 try ui.findFirstFriend(friend)
                 try await member.verify("First friend saved") { $0.following == [friend.id] }
                 _ = try await peer.send(hello, to: me)
-                try ui.removeLastFriend(friend, keepingThreadWith: peerName, peerID: other)
+                let latest = "I saved you a spot at the studio."
+                _ = try await peer.send(latest, to: me)
+                try ui.cancelMarkAllAsRead(peerID: other, preview: latest)
+                try await member.verify("Cancel keeps both incoming messages unread") {
+                    $0.messages.count == 2 && $0.messages.allSatisfy { !$0.read }
+                }
+                try ui.markNewMessageRead(latest)
+                try await member.verify("Mark all as read keeps both messages and updates their read state") {
+                    $0.messages.count == 2 && $0.messages.allSatisfy(\.read)
+                }
+                try ui.verifyReadThread(peerID: other, preview: latest)
+                try ui.unfollowChatContact(friend)
                 try await member.verify("Conversation retained after unfollowing") {
                     $0.following.isEmpty && $0.messages.contains { $0.senderID == other && $0.text == hello }
                 }
+                let second = try CommunityQAAccount(role: "RECENT_PEER")
+                addTeardownBlock { try await second.cleanup() }
+                let secondID = try await second.create()
+                _ = try await second.send("The evening class is open.", to: me)
+                try ui.expectConversationOrder([secondID, other])
+                _ = try await peer.send("Let’s meet at the studio.", to: me)
+                try ui.expectConversationOrder([other, secondID])
                 try ui.logOut()
                 return
             }
@@ -128,7 +222,7 @@ final class GigiCommunityJourneyTests: XCTestCase {
     }
 }
 
-private enum CommunityQAScope: String { case full, remaining, safety, creator, report, photo, friends }
+private enum CommunityQAScope: String { case full, remaining, safety, creator, report, photo, friends, swipe }
 
 @MainActor
 private struct CommunityUI {
@@ -225,11 +319,15 @@ private struct CommunityUI {
         try tap(actions)
         try expect(app.buttons["chat.actions.photo"], "Photo message control")
         try tap(actions)
-        let inputs = app.textFields.allElementsBoundByIndex + app.textViews.allElementsBoundByIndex
-        guard let field = inputs.first(where: { $0.placeholderValue == "Say hi…" || $0.label == "Say hi…" || ($0.value as? String) == "Say hi…" }) ?? inputs.last else {
-            throw CommunityQAError("The chat composer is missing.")
-        }
+        let field = app.descendants(matching: .any).matching(identifier: "chat.message.draft").firstMatch
+        try expect(field, "Chat composer")
         try enter(reply, into: field)
+        try back()
+        try expect(app.staticTexts[handle(peerID)], "Return to the same peer profile")
+        try tap(app.buttons["Message"])
+        let restored = app.descendants(matching: .any).matching(identifier: "chat.message.draft").firstMatch
+        try expect(restored, "Reopened composer")
+        XCTAssertEqual(restored.value as? String, reply, "An unsent draft must survive leaving its conversation.")
         try tap(app.buttons["Send message"])
         try expect(app.staticTexts[reply], "Outgoing reply")
         capture("Conversation")
@@ -264,6 +362,7 @@ private struct CommunityUI {
         XCTAssertFalse(buttonStarting("Message ").exists)
         XCTAssertFalse(app.staticTexts["No conversations yet"].exists)
         capture("FriendWelcome")
+        try expectCaughtUpNotice(captureAs: "EmptyInboxCaughtUp")
 
         try tap(finder)
         try expect(app.navigationBars["Find Dancers"], "Dancer directory")
@@ -281,24 +380,43 @@ private struct CommunityUI {
         capture("FirstFriend")
     }
 
-    func removeLastFriend(_ dancer: CommunityQASnapshot.Dancer, keepingThreadWith peer: String, peerID: String) throws {
+    func unfollowChatContact(_ dancer: CommunityQASnapshot.Dancer) throws {
         app.scrollViews.firstMatch.swipeDown()
-        let thread = app.buttons["messages.thread." + peerID]
+        let thread = app.buttons["messages.thread." + dancer.id]
         try expect(thread, "Incoming conversation", seconds: 20)
-        XCTAssertFalse(app.buttons["Message " + peer].exists)
-        try tap(app.buttons["Message " + dancer.name])
+        let contact = app.buttons["Message " + dancer.name]
+        let contacts = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Message "))
+        try expect(contact, "Followed conversation partner")
+        XCTAssertEqual(contacts.count, 1, "A followed conversation partner appears only once.")
+        try tap(contact)
         try tap(app.navigationBars.firstMatch.buttons["Profile"])
         try expect(app.staticTexts["@" + dancer.handle], "The followed dancer’s profile")
         try tap(app.buttons["Following"])
         try expect(app.buttons["Follow"], "Unfollow confirmed", seconds: 20)
         try tap(app.buttons["Back"].firstMatch)
         try back()
-        try expect(app.buttons["messages.findDancers"], "Welcome card returns after removing the last friend")
-        XCTAssertFalse(buttonStarting("Message ").exists)
+        XCTAssertFalse(app.buttons["messages.findDancers"].exists)
+        try expect(contact, "The previous conversation supplies the only contact")
+        XCTAssertEqual(contacts.count, 1)
         try expect(thread, "A conversation remains available without a friendship")
-        try tap(thread)
-        try expect(app.navigationBars.firstMatch.buttons[peer], "Open the historical conversation")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "messages.thread.")).count, 1)
+        capture("ConversationContact")
+        try tap(contact)
+        try expect(app.navigationBars.firstMatch.buttons[dancer.name], "Contact opens the historical conversation")
         try back()
+        try tap(thread)
+        try expect(app.navigationBars.firstMatch.buttons[dancer.name], "Conversation row opens the same chat")
+        try back()
+    }
+
+    func expectConversationOrder(_ ids: [String]) throws {
+        app.scrollViews.firstMatch.swipeDown()
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "messages.thread."))
+        try wait("Conversation rows in latest-message order", seconds: 20) {
+            rows.allElementsBoundByIndex.map(\.identifier) == ids.map { "messages.thread." + $0 }
+        }
+        XCTAssertFalse(app.buttons["messages.findDancers"].exists)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Message ")).count, ids.count)
     }
 
     func markNewMessageRead(_ text: String) throws {
@@ -306,7 +424,87 @@ private struct CommunityUI {
         try wait("Realtime inbox update", seconds: 30) { combined.exists || self.app.staticTexts[text].exists }
         capture("InboxUnread")
         try tap(app.buttons["Mark all as read"])
-        try confirm("Mark All as Read")
+        let confirmation = app.alerts["Mark all conversations as read?"]
+        try expect(confirmation, "Native mark-all confirmation")
+        try tap(confirmation.buttons["Mark All as Read"])
+    }
+
+    func performSwipeAction(_ action: String, label: String, peer: String, captureAs name: String? = nil) throws {
+        let row = app.buttons["messages.thread." + peer]
+        try expect(row, "Conversation to swipe")
+        row.swipeLeft(velocity: .slow)
+        func trayButton(_ id: String, title: String) -> XCUIElement {
+            let identified = app.buttons["messages." + id + "." + peer]
+            return identified.exists ? identified : app.buttons[title].firstMatch
+        }
+        let button = trayButton(action, title: label)
+        try expect(button, label + " swipe action")
+        XCTAssertEqual(button.label, label)
+        if let name {
+            let read = trayButton("read", title: "Mark Read")
+            let delete = trayButton("delete", title: "Delete Chat")
+            try expect(read, "Read status action")
+            try expect(delete, "Delete action")
+            XCTAssertLessThan(button.frame.midX, read.frame.midX)
+            XCTAssertLessThan(read.frame.midX, delete.frame.midX)
+            capture(name)
+        }
+        try tap(button)
+    }
+
+    func openConversation(peer: String, containing text: String, excluding hidden: String? = nil) throws {
+        try tap(app.buttons["messages.thread." + peer])
+        try expect(app.staticTexts[text], "Visible chat message", seconds: 20)
+        if let hidden { XCTAssertFalse(app.staticTexts[hidden].exists) }
+        try back()
+    }
+
+    func expectHiddenThread(peer: String, friendName: String) throws {
+        try wait("Hidden conversation row", seconds: 20) { !self.app.buttons["messages.thread." + peer].exists }
+        try expect(app.buttons["Message " + friendName], "The followed dancer remains a quick contact")
+    }
+
+    func beginDeleteChat(peer: String) throws {
+        try performSwipeAction("delete", label: "Delete Chat", peer: peer)
+        try expect(app.staticTexts["Delete this conversation?"], "Deletion confirmation")
+    }
+
+    func finishDeleteChat(confirm deletion: Bool) throws {
+        try confirm(deletion ? "Delete" : "Cancel")
+    }
+
+    func deleteChat(peer: String, confirm deletion: Bool) throws {
+        try beginDeleteChat(peer: peer)
+        try finishDeleteChat(confirm: deletion)
+    }
+
+    func cancelMarkAllAsRead(peerID: String, preview: String) throws {
+        app.scrollViews.firstMatch.swipeDown()
+        let thread = app.buttons["messages.thread." + peerID]
+        try wait("Latest unread conversation", seconds: 20) { thread.exists && thread.label.contains(preview) }
+        try tap(app.buttons["Mark all as read"])
+        let confirmation = app.alerts["Mark all conversations as read?"]
+        try expect(confirmation, "Native mark-all confirmation")
+        capture("MarkAllConfirmation")
+        try tap(confirmation.buttons["Cancel"])
+        try expect(thread, "Unread conversation after cancelling")
+    }
+
+    func verifyReadThread(peerID: String, preview: String) throws {
+        let thread = app.buttons["messages.thread." + peerID]
+        try expect(thread, "Read conversation remains in the inbox")
+        XCTAssertTrue(thread.label.contains(preview))
+        try expectCaughtUpNotice(captureAs: "ReadInboxCaughtUp")
+        try expect(thread, "Read conversation remains after dismissing the notice")
+    }
+
+    private func expectCaughtUpNotice(captureAs name: String) throws {
+        try tap(app.buttons["Mark all as read"])
+        let notice = app.alerts["All caught up"]
+        try expect(notice, "Native caught-up notice")
+        try expect(notice.staticTexts["All your messages are already read."], "Caught-up explanation")
+        capture(name)
+        try tap(notice.buttons["OK"])
     }
 
     func inspectCreator(clip: CommunityQASnapshot.Work, studio: CommunityQASnapshot.Dancer) throws {
@@ -315,6 +513,7 @@ private struct CommunityUI {
         try expect(app.buttons["Close player"], "Player", seconds: 15)
         try playerButton(studio.name)
         try expect(app.staticTexts["Creator"], "Creator card")
+        XCTAssertFalse(app.buttons["Message"].exists, "The editorial creator menu should only show supported actions.")
         capture("CreatorCard")
         try tap(app.buttons["View Profile"])
         try expect(app.staticTexts["@" + studio.handle], "Editorial creator profile")
@@ -532,6 +731,12 @@ private struct CommunityQASnapshot: Decodable {
     let following: [String]
     let followers: [String]
     let blocked: [String]
+    struct ThreadPreference: Decodable { let peerID: String; let pinnedAt: String?; let markedUnread: Bool }
+    let threadPreferences: [ThreadPreference]?
+
+    func preference(_ id: String) -> ThreadPreference? {
+        threadPreferences?.first { $0.peerID == id }
+    }
 }
 
 private actor CommunityQAAccount {
@@ -608,7 +813,7 @@ private actor CommunityQAAccount {
         return id
     }
 
-    func sendPhoto(_ jpeg: Data, to recipient: String) async throws {
+    func uploadPhoto(_ jpeg: Data) async throws -> String {
         guard let accountID, let bearer else { throw CommunityQAError("The test sender has no session.") }
         let object = accountID + "/" + UUID().uuidString.lowercased() + ".jpg"
         let address = "https://kupmpskbsydgdgadjhvv.supabase.co/storage/v1/object/gigi-media/" + object
@@ -621,8 +826,13 @@ private actor CommunityQAAccount {
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw CommunityQAError("The test sender could not upload its photo.")
         }
+        return "storage:" + object
+    }
+
+    func sendPhoto(_ jpeg: Data, to recipient: String) async throws {
+        let image = try await uploadPhoto(jpeg)
         _ = try await action("message", ["id": UUID().uuidString.lowercased(), "recipientID": recipient,
-                                         "kind": "image", "media": "storage:" + object, "text": ""])
+                                         "kind": "image", "media": image, "text": ""])
     }
 
     func verify(_ name: String, attempts: Int = 8, _ check: @Sendable (CommunityQASnapshot) -> Bool) async throws {

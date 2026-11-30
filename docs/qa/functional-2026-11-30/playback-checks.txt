@@ -1,0 +1,10 @@
+sysctlbyname for kern.hv_vmm_present failed with status -1PASS Official source decoded and ready
+PASS Mute toggles real AVPlayer flag
+PASS Playback clock advances at selected speed
+PASS Pause and seek complete
+PASS End position reached
+PASS Loop returns to its recorded start
+PASS View threshold fires exactly once across continuous playback
+PASS Practice view seek to 6.63s
+PASS Rewind clears loop and resets playback
+PASS Exit releases player item

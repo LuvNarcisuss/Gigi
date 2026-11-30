@@ -16,8 +16,11 @@ struct ComposerScreen: View {
     let challengeID: String?
     var revision: Work? = nil
     @State private var library: MediaDraftLibrary?
+    @State private var regularLibrary: MediaDraftLibrary?
     @State private var owner: String?
     @State private var draft = DanceDraft()
+    @State private var savedPosts: [MediaDraftLibrary.SavedPost] = []
+    @State private var choosingDraft = false
     @State private var panel: ComposerPanel?
     @State private var busy = false
     @State private var choosing = false
@@ -78,7 +81,9 @@ struct ComposerScreen: View {
                             Image(systemName: "flag.checkered").foregroundStyle(Palette.lime)
                             Text(app.data.challenges.first { $0.id == selected }?.title ?? "Challenge").font(.subheadline.bold())
                             Spacer()
-                            Button("Remove") { edit { $0.challengeID = nil } }.font(.caption).frame(minHeight: 44)
+                            Button(app.data.challenges.first { $0.id == selected }?.acceptsEntries(at: .now) == true ? "Remove" : "Make Regular Post") {
+                                edit { $0.challengeID = nil }
+                            }.font(.caption).frame(minHeight: 44)
                         }
                     }
                     Toggle("I have the rights to share this media and its music.", isOn: Binding(get: { draft.rightsConfirmed }, set: { value in
@@ -103,6 +108,12 @@ struct ComposerScreen: View {
         .background(Color.black).foregroundStyle(.white).buttonStyle(.plain)
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
+            if let regularLibrary, savedPosts.contains(where: { $0.id != regularLibrary.folder }), !submitted {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Saved Drafts") { openDraftPicker() }
+                        .disabled(busy).accessibilityIdentifier("post.savedDrafts")
+                }
+            }
             ToolbarItemGroup(placement: .keyboard) {
                 if typing {
                     Spacer()
@@ -112,6 +123,43 @@ struct ComposerScreen: View {
         }
         .navigationBarBackButtonHidden(busy || submitted)
         .task(id: app.userID) { restore() }
+        .sheet(isPresented: $choosingDraft) {
+            NavigationStack {
+                List {
+                    ForEach(savedPosts) { saved in
+                        Button {
+                            guard owner == app.userID, owner != nil else { return }
+                            load(saved.library, challenge: saved.draft.challengeID)
+                            choosingDraft = false
+                        } label: {
+                            HStack(spacing: 12) {
+                                if let cover = saved.library.url(saved.draft.cover) {
+                                    DraftCover(url: cover).frame(width: 58, height: 58)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6)).accessibilityHidden(true)
+                                }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(saved.draft.caption.isEmpty ? "Untitled Post" : saved.draft.caption)
+                                        .font(.headline)
+                                    if let challenge = saved.draft.challengeID {
+                                        Text(app.data.challenges.first { $0.id == challenge }?.title ?? "Challenge entry")
+                                            .font(.subheadline)
+                                    }
+                                    Text(saved.modified.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("post.savedDraft." + saved.draft.id)
+                    }
+                    if let regular = regularLibrary,
+                       !savedPosts.contains(where: { $0.id == regular.folder }) {
+                        Button("New Regular Post") { load(regular, challenge: nil); choosingDraft = false }
+                    }
+                }
+                .navigationTitle("Saved Drafts")
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosingDraft = false } } }
+            }
+        }
         .fullScreenCover(item: $panel) { panel in
             switch panel {
             case .library: DanceLibraryPicker(videoOnly: draft.challengeID != nil, result: receive)
@@ -227,15 +275,41 @@ struct ComposerScreen: View {
     }
 
     private func restore() {
-        guard let account = app.userID else { owner = nil; library = nil; draft = DanceDraft(); return }
+        if let owner, owner == app.userID, library != nil { return }
+        owner = app.userID
+        library = nil
+        regularLibrary = nil
+        draft = DanceDraft()
+        savedPosts = []
+        choosingDraft = false
+        guard let account = owner else { return }
         do {
             let store = try MediaDraftLibrary(account: account, challengeID: challengeID, revision: revision)
-            let saved = try store.restore(challengeID: challengeID, revision: revision)
+            load(store, challenge: challengeID)
+            if challengeID == nil && revision == nil {
+                regularLibrary = store
+                savedPosts = try MediaDraftLibrary.savedPosts(for: account)
+            }
+        } catch { app.present(error) }
+    }
+
+    private func load(_ store: MediaDraftLibrary, challenge: String?) {
+        guard let owner, owner == app.userID, store.belongs(to: owner) else { return }
+        do {
+            let saved = try store.restore(challengeID: challenge, revision: revision)
             library = store
-            owner = account
             draft = saved
             frameSelection = saved.coverTime
-        } catch { library = nil; app.present(error) }
+            typing = false
+        } catch { app.present(error) }
+    }
+
+    private func openDraftPicker() {
+        guard let owner, owner == app.userID else { return }
+        do {
+            savedPosts = try MediaDraftLibrary.savedPosts(for: owner)
+            choosingDraft = true
+        } catch { app.present(error) }
     }
 
     private func edit(_ changes: (inout DanceDraft) -> Void) {
@@ -458,9 +532,9 @@ private struct DancePreview: View {
                     if kind == "video" {
                         PreviewPlayer(player: player)
                     } else if url.isFileURL, let image = UIImage(contentsOfFile: url.path) {
-                        Image(uiImage: image).resizable().scaledToFill()
+                        Image(uiImage: image).resizable().scaledToFit()
                     } else {
-                        AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { ProgressView() }
+                        AsyncImage(url: url) { image in image.resizable().scaledToFit() } placeholder: { ProgressView() }
                     }
                 }
                 .frame(width: viewport.size.width, height: viewport.size.height).clipped()
@@ -506,7 +580,7 @@ private struct PreviewPlayer: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
-        controller.videoGravity = .resizeAspectFill
+        controller.videoGravity = .resizeAspect
         controller.player = player
         return controller
     }

@@ -1,0 +1,349 @@
+{
+  "checked_at": "2026-11-30T07:26:08.174104+00:00",
+  "cast_assets_downloaded": 40,
+  "agreements": {
+    "TermsOfUse": {
+      "status": 200,
+      "mime": "application/pdf",
+      "matches_bundled": true,
+      "verified_by_current_source": true,
+      "signature": "%PDF-1.4",
+      "bytes": 2674,
+      "sha256": "5742c353c12b2d0591e2fbd32b0d2c953ea42759cc3dd7d165691b5a0e2b4445"
+    },
+    "PrivacyPolicy": {
+      "status": 200,
+      "mime": "application/pdf",
+      "matches_bundled": true,
+      "verified_by_current_source": true,
+      "signature": "%PDF-1.4",
+      "bytes": 2799,
+      "sha256": "7cc073cdd3d11a2a738bd2c7747407c65e842d28e7d6024423445154ce24983e"
+    }
+  },
+  "challenges": [
+    {
+      "id": "42000000-0000-4000-8000-000000000001",
+      "cover": "asset:challengeCover",
+      "title": "Footwork Exchange",
+      "prompt": "Pick a footwork phrase, change its direction, and share your take in a short clip.",
+      "deadline": "2026-11-30T00:00:00+00:00"
+    }
+  ],
+  "films": [
+    {
+      "work": "Cypher Session",
+      "author": "Gigi Studio",
+      "source": "Bundled",
+      "width": 1280,
+      "height": 720,
+      "codec": "h264",
+      "fps": 23.98,
+      "declared_duration": 8.09,
+      "decoded_duration": 8.09,
+      "audio_track": false,
+      "has_three_distinct_frames": true,
+      "sha256": "c34de3a2e1a9bb8d94ce4dc06fa07620f912e9be633d3fd98a60a858ac9f8aee"
+    },
+    {
+      "work": "Footwork Exchange",
+      "author": "Gigi Studio",
+      "source": "Bundled",
+      "width": 1280,
+      "height": 720,
+      "codec": "h264",
+      "fps": 23.98,
+      "declared_duration": 7.05,
+      "decoded_duration": 7.05,
+      "audio_track": false,
+      "has_three_distinct_frames": true,
+      "sha256": "34b1b7c580a338e2786675b9d6d73d6f4ec9164bd18f1adb86d647e99c8a87c0"
+    },
+    {
+      "work": "Neon Floorwork",
+      "author": "Gigi Studio",
+      "source": "Bundled",
+      "width": 1280,
+      "height": 720,
+      "codec": "h264",
+      "fps": 23.98,
+      "declared_duration": 14.64,
+      "decoded_duration": 14.64,
+      "audio_track": false,
+      "has_three_distinct_frames": true,
+      "sha256": "3b71d21188698ef6af57abe2a6d186198d78dc294733c0b030b1355513c969d4"
+    },
+    {
+      "work": "Studio Duet",
+      "author": "Gigi Studio",
+      "source": "Bundled",
+      "width": 1280,
+      "height": 720,
+      "codec": "h264",
+      "fps": 30.0,
+      "declared_duration": 28.0,
+      "decoded_duration": 28.0,
+      "audio_track": false,
+      "has_three_distinct_frames": true,
+      "sha256": "be04dc231ef2f43e4c85be5d98a9040015670e4492662a4ea24f8adcac6369eb"
+    },
+    {
+      "work": "Bounce from the shoulders",
+      "author": "Aria Vale",
+      "source": "Hosted",
+      "width": 1280,
+      "height": 720,
+      "codec": "h264",
+      "fps": 30.0,
+      "declared_duration": 14.87,
+      "decoded_duration": 14.87,
+      "audio_track": false,
+      "has_three_distinct_frames": true,
+      "sha256": "4712c13a6c406787aca38c8bdda0330676e7022be20ce0f5e24e719ce1b7ee99"
+    },
+    {
+      "work": "Float the last count",
+      "author": "Blair Ellis",
+      "source": "Hosted",
+      "width": 1280,
+      "height": 720,
+      "codec": "h264",
+      "fps": 30.0,
+      "declared_duration": 30.53,
+      "decoded_duration": 30.53,
+      "audio_track": false,
+      "has_three_distinct_frames": true,
+      "sha256": "6d46f64bea8546f8e38042e52f3182521196d23655fda4d23d00abb7364cb0f8"
+    },
+    {
+      "work": "Let the backbeat lead",
+      "author": "Eden Hart",
+      "source": "Hosted",
+      "width": 1280,
+      "height": 720,
+      "codec": "h264",
+      "fps": 23.98,
+      "declared_duration": 17.68,
+      "decoded_duration": 17.68,
+      "audio_track": false,
+      "has_three_distinct_frames": true,
+      "sha256": "5c96013d3bee83ca05c1f9c006586888fda4685bf5355d257f79b5ffeed36a0a"
+    },
+    {
+      "work": "Open the arms through fifth",
+      "author": "Tess Monroe",
+      "source": "Hosted",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 23.98,
+      "declared_duration": 25.32,
+      "decoded_duration": 25.32,
+      "audio_track": false,
+      "has_three_distinct_frames": true,
+      "sha256": "3be940a77875d4852548abd05e7ac25e16ba040a96d2a415a5798c2a8aa2acf5"
+    },
+    {
+      "work": "Reach past the next step",
+      "author": "Isla Reed",
+      "source": "Hosted",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 23.98,
+      "declared_duration": 15.14,
+      "decoded_duration": 15.14,
+      "audio_track": false,
+      "has_three_distinct_frames": true,
+      "sha256": "5ffc437d6a217e62d55f5c4c0d68e7a41b6aefac8848149d520bd59ce77cc689"
+    },
+    {
+      "work": "Red kicks on the night court",
+      "author": "Cleo Lane",
+      "source": "Hosted",
+      "width": 1280,
+      "height": 720,
+      "codec": "h264",
+      "fps": 23.98,
+      "declared_duration": 21.52,
+      "decoded_duration": 21.52,
+      "audio_track": false,
+      "has_three_distinct_frames": true,
+      "sha256": "c071aa6071286bd05b2597b80301b7f7f0d6a5f99767a0ff819abe535aae7c31"
+    },
+    {
+      "work": "Trade places in the haze",
+      "author": "Jules Avery",
+      "source": "Hosted",
+      "width": 1280,
+      "height": 720,
+      "codec": "h264",
+      "fps": 24.0,
+      "declared_duration": 18.29,
+      "decoded_duration": 18.29,
+      "audio_track": false,
+      "has_three_distinct_frames": true,
+      "sha256": "dd78752d4cfda5e170758db57bf8a8112a1453c54b2dece949c03d4910592671"
+    },
+    {
+      "work": "Travel through the turn",
+      "author": "Nora Wynn",
+      "source": "Hosted",
+      "width": 720,
+      "height": 1280,
+      "codec": "h264",
+      "fps": 23.98,
+      "declared_duration": 20.44,
+      "decoded_duration": 20.44,
+      "audio_track": false,
+      "has_three_distinct_frames": true,
+      "sha256": "5bb3d434fb788357fb911f034e96440415aeb80f13c07cdb3213cddc8d9c9cdb"
+    }
+  ],
+  "photos": [
+    {
+      "author": "Eden Hart",
+      "photo": "One accent under the violet lights",
+      "decoded_dimensions": [
+        [
+          480,
+          480
+        ],
+        [
+          896,
+          800
+        ],
+        [
+          1200,
+          800
+        ]
+      ]
+    },
+    {
+      "author": "Aria Vale",
+      "photo": "Holding the bridge for one more beat",
+      "decoded_dimensions": [
+        [
+          480,
+          480
+        ],
+        [
+          896,
+          800
+        ],
+        [
+          967,
+          1450
+        ]
+      ]
+    },
+    {
+      "author": "Isla Reed",
+      "photo": "Finding a line along the old brick",
+      "decoded_dimensions": [
+        [
+          480,
+          480
+        ],
+        [
+          896,
+          800
+        ],
+        [
+          967,
+          1450
+        ]
+      ]
+    },
+    {
+      "author": "Tess Monroe",
+      "photo": "Quiet morning at the barre",
+      "decoded_dimensions": [
+        [
+          480,
+          480
+        ],
+        [
+          896,
+          800
+        ],
+        [
+          1200,
+          800
+        ]
+      ]
+    },
+    {
+      "author": "Blair Ellis",
+      "photo": "A side stretch between rehearsals",
+      "decoded_dimensions": [
+        [
+          480,
+          480
+        ],
+        [
+          896,
+          800
+        ],
+        [
+          967,
+          1450
+        ]
+      ]
+    },
+    {
+      "author": "Cleo Lane",
+      "photo": "Floor freezes with the crew",
+      "decoded_dimensions": [
+        [
+          480,
+          480
+        ],
+        [
+          896,
+          800
+        ],
+        [
+          1200,
+          798
+        ]
+      ]
+    },
+    {
+      "author": "Jules Avery",
+      "photo": "Shapes against a painted wall",
+      "decoded_dimensions": [
+        [
+          480,
+          480
+        ],
+        [
+          896,
+          800
+        ],
+        [
+          967,
+          1450
+        ]
+      ]
+    },
+    {
+      "author": "Nora Wynn",
+      "photo": "An extension held in silence",
+      "decoded_dimensions": [
+        [
+          480,
+          480
+        ],
+        [
+          896,
+          800
+        ],
+        [
+          967,
+          1450
+        ]
+      ]
+    }
+  ]
+}

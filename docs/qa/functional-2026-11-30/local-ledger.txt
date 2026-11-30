@@ -1,0 +1,12 @@
+PASS: First credit +400, 24 replay submissions yielded zero more credits and one unchanged activity row
+PASS: Same transaction with the existing 800-Coin product refused [check.ServiceProblem/1]
+PASS: Two independent member files held 400 and 800; activity did not migrate
+PASS: Corrupt JSON read [NSCocoaErrorDomain/4864]
+PASS: Corrupt JSON write refusal [NSCocoaErrorDomain/4864]
+PASS: Unwritable directory refused atomic replacement [NSCocoaErrorDomain/513]
+PASS: Failed save preserved exact prior bytes and restored access allowed one +800 retry
+PASS: Replaying first purchase after 52 additional rows yielded zero additional credit
+OBSERVED: A pre-corrupted but decodable file with two identical historical rows returned 800 Coins; each row contained 400.
+PASS: Nonpositive persisted amount refused [check.ServiceProblem/1]
+PASS: Overflowed persisted sum refused [check.ServiceProblem/1]
+All requested ledger checks completed. No receipt processing, StoreKit queue, online activity, or Simulator interaction.

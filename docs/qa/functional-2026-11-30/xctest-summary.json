@@ -1,0 +1,501 @@
+{
+  "source": "Xcode result bundles for the November 30 run",
+  "counting": "One XCTest case execution per phase. Scoped repetitions and reruns each count. Unfinalized phases have no result.",
+  "totals": {
+    "total": 31,
+    "passed": 25,
+    "failed": 6,
+    "skipped": 0,
+    "expectedFailures": 0
+  },
+  "totalsByMode": {
+    "iPhone Simulator UI tests on the application build": {
+      "total": 26,
+      "passed": 21,
+      "failed": 5,
+      "skipped": 0,
+      "expectedFailures": 0
+    },
+    "iPhone Simulator UI tests on a copy with opt-in transport fault injection": {
+      "total": 5,
+      "passed": 4,
+      "failed": 1,
+      "skipped": 0,
+      "expectedFailures": 0
+    }
+  },
+  "phases": [
+    {
+      "phase": "core",
+      "scope": "Main application journeys",
+      "mode": "iPhone Simulator UI tests on the application build",
+      "state": "Final",
+      "counts": {
+        "total": 4,
+        "passed": 3,
+        "failed": 1,
+        "skipped": 0,
+        "expectedFailures": 0
+      },
+      "tests": [
+        {
+          "id": "GigiCommunityJourneyTests/testTwoMemberCommunityJourney()",
+          "result": "Passed",
+          "seconds": 251.524,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testDanceCommunityJourney()",
+          "result": "Failed",
+          "seconds": 287.249,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testRegistrationReturnsToSignIn()",
+          "result": "Passed",
+          "seconds": 134.148,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testWelcomeAndAccountForms()",
+          "result": "Passed",
+          "seconds": 196.656,
+          "method": "Application UI on iPhone Simulator"
+        }
+      ],
+      "result": "Failed",
+      "device": {
+        "platform": "iOS Simulator",
+        "deviceName": "Gigi QA",
+        "modelName": "iPhone 17 Pro",
+        "osVersion": "26.3.1",
+        "osBuildNumber": "23D8133",
+        "architecture": "x86_64"
+      },
+      "caseRowCountMatchesSummary": true,
+      "elapsedSeconds": 1048.055
+    },
+    {
+      "phase": "swipe",
+      "scope": "Inbox swipe, unread, pin and deletion",
+      "mode": "iPhone Simulator UI tests on the application build",
+      "state": "Final",
+      "counts": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "expectedFailures": 0
+      },
+      "tests": [
+        {
+          "id": "GigiCommunityJourneyTests/testTwoMemberCommunityJourney()",
+          "result": "Passed",
+          "seconds": 227.009,
+          "method": "Application UI on iPhone Simulator"
+        }
+      ],
+      "result": "Passed",
+      "device": {
+        "platform": "iOS Simulator",
+        "deviceName": "Gigi QA",
+        "modelName": "iPhone 17 Pro",
+        "osVersion": "26.3.1",
+        "osBuildNumber": "23D8133",
+        "architecture": "x86_64"
+      },
+      "caseRowCountMatchesSummary": true,
+      "elapsedSeconds": 253.415
+    },
+    {
+      "phase": "friends",
+      "scope": "Friendship and messaging",
+      "mode": "iPhone Simulator UI tests on the application build",
+      "state": "Final",
+      "counts": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "expectedFailures": 0
+      },
+      "tests": [
+        {
+          "id": "GigiCommunityJourneyTests/testTwoMemberCommunityJourney()",
+          "result": "Passed",
+          "seconds": 146.143,
+          "method": "Application UI on iPhone Simulator"
+        }
+      ],
+      "result": "Passed",
+      "device": {
+        "platform": "iOS Simulator",
+        "deviceName": "Gigi QA",
+        "modelName": "iPhone 17 Pro",
+        "osVersion": "26.3.1",
+        "osBuildNumber": "23D8133",
+        "architecture": "x86_64"
+      },
+      "caseRowCountMatchesSummary": true,
+      "elapsedSeconds": 169.215
+    },
+    {
+      "phase": "photo",
+      "scope": "Photo messaging",
+      "mode": "iPhone Simulator UI tests on the application build",
+      "state": "Final",
+      "counts": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "expectedFailures": 0
+      },
+      "tests": [
+        {
+          "id": "GigiCommunityJourneyTests/testTwoMemberCommunityJourney()",
+          "result": "Passed",
+          "seconds": 118.339,
+          "method": "Application UI on iPhone Simulator"
+        }
+      ],
+      "result": "Passed",
+      "device": {
+        "platform": "iOS Simulator",
+        "deviceName": "Gigi QA",
+        "modelName": "iPhone 17 Pro",
+        "osVersion": "26.3.1",
+        "osBuildNumber": "23D8133",
+        "architecture": "x86_64"
+      },
+      "caseRowCountMatchesSummary": true,
+      "elapsedSeconds": 132.098
+    },
+    {
+      "phase": "studio",
+      "scope": "Studio account and interaction journeys",
+      "mode": "iPhone Simulator UI tests on the application build",
+      "state": "Final",
+      "counts": {
+        "total": 14,
+        "passed": 11,
+        "failed": 3,
+        "skipped": 0,
+        "expectedFailures": 0
+      },
+      "tests": [
+        {
+          "id": "GigiJourneyTests/testChatCallPreviews()",
+          "result": "Passed",
+          "seconds": 123.834,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testChatMicrophoneDenial()",
+          "result": "Passed",
+          "seconds": 81.362,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testCommunityPortraitsAcrossTabs()",
+          "result": "Passed",
+          "seconds": 115.647,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testCurrentChatDraftAfterLeaving()",
+          "result": "Failed",
+          "seconds": 78.401,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testFullscreenSecondaryRoutes()",
+          "result": "Passed",
+          "seconds": 165.141,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testInteractiveClipPaging()",
+          "result": "Passed",
+          "seconds": 195.042,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testNovember30DisplayedHandleAndCenterOfSearchRow()",
+          "result": "Failed",
+          "seconds": 79.945,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testNovember30ExpiredChallengeExampleAndPracticeFraming()",
+          "result": "Failed",
+          "seconds": 101.406,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testNovember30InvalidPasswordMismatchAndDuplicate()",
+          "result": "Passed",
+          "seconds": 78.354,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testSavedSessionShowsSignInAfterRelaunch()",
+          "result": "Passed",
+          "seconds": 71.595,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testSettingsAccountActions()",
+          "result": "Passed",
+          "seconds": 79.06,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testStudioCommunityPreview()",
+          "result": "Passed",
+          "seconds": 144.781,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testStudioProfileDisplayEdges()",
+          "result": "Passed",
+          "seconds": 106.4,
+          "method": "Application UI on iPhone Simulator"
+        },
+        {
+          "id": "GigiJourneyTests/testStudioPublisherProfile()",
+          "result": "Passed",
+          "seconds": 69.315,
+          "method": "Application UI on iPhone Simulator"
+        }
+      ],
+      "result": "Failed",
+      "device": {
+        "platform": "iOS Simulator",
+        "deviceName": "Gigi QA",
+        "modelName": "iPhone 17 Pro",
+        "osVersion": "26.3.1",
+        "osBuildNumber": "23D8133",
+        "architecture": "x86_64"
+      },
+      "caseRowCountMatchesSummary": true,
+      "elapsedSeconds": 1553.462
+    },
+    {
+      "phase": "archive",
+      "scope": "Closed challenge and regular publishing",
+      "mode": "iPhone Simulator UI tests on the application build",
+      "state": "Final",
+      "counts": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "expectedFailures": 0
+      },
+      "tests": [
+        {
+          "id": "GigiJourneyTests/testClosedChallengeAndRegularPublishing()",
+          "result": "Passed",
+          "seconds": 240.442,
+          "method": "Application UI on iPhone Simulator"
+        }
+      ],
+      "result": "Passed",
+      "device": {
+        "platform": "iOS Simulator",
+        "deviceName": "Gigi QA",
+        "modelName": "iPhone 17 Pro",
+        "osVersion": "26.3.1",
+        "osBuildNumber": "23D8133",
+        "architecture": "x86_64"
+      },
+      "caseRowCountMatchesSummary": true,
+      "elapsedSeconds": 298.808
+    },
+    {
+      "phase": "wallet",
+      "scope": "Xcode StoreKit local catalog and native checkout",
+      "mode": "iPhone Simulator UI tests on the application build",
+      "state": "Final",
+      "counts": {
+        "total": 2,
+        "passed": 1,
+        "failed": 1,
+        "skipped": 0,
+        "expectedFailures": 0
+      },
+      "tests": [
+        {
+          "id": "GigiCurrentWalletTests/testNinePacksInNativeCheckout()",
+          "result": "Passed",
+          "seconds": 345.601,
+          "method": "Native Xcode StoreKit Test on iPhone Simulator"
+        },
+        {
+          "id": "GigiPurchaseTests/testCatalogAndCancellation()",
+          "result": "Failed",
+          "seconds": 69.023,
+          "method": "Native Xcode StoreKit Test on iPhone Simulator"
+        }
+      ],
+      "result": "Failed",
+      "device": {
+        "platform": "iOS Simulator",
+        "deviceName": "Gigi QA",
+        "modelName": "iPhone 17 Pro",
+        "osVersion": "26.3.1",
+        "osBuildNumber": "23D8133",
+        "architecture": "x86_64"
+      },
+      "caseRowCountMatchesSummary": true,
+      "elapsedSeconds": 468.75
+    },
+    {
+      "phase": "wallet-cancel",
+      "scope": "Catalog and cancellation at app and Xcode checkout confirmations",
+      "mode": "iPhone Simulator UI tests on the application build",
+      "state": "Final",
+      "counts": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "expectedFailures": 0
+      },
+      "tests": [
+        {
+          "id": "GigiCurrentWalletTests/testCatalogAndBothCancellationPaths()",
+          "result": "Passed",
+          "seconds": 150.51,
+          "method": "Native Xcode StoreKit Test on iPhone Simulator"
+        }
+      ],
+      "result": "Passed",
+      "device": {
+        "platform": "iOS Simulator",
+        "deviceName": "Gigi QA",
+        "modelName": "iPhone 17 Pro",
+        "osVersion": "26.3.1",
+        "osBuildNumber": "23D8133",
+        "architecture": "x86_64"
+      },
+      "caseRowCountMatchesSummary": true,
+      "elapsedSeconds": 165.531
+    },
+    {
+      "phase": "community-full",
+      "scope": "Two-member profiles, relationships, chat, blocking and reporting",
+      "mode": "iPhone Simulator UI tests on the application build",
+      "state": "Final",
+      "counts": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "expectedFailures": 0
+      },
+      "tests": [
+        {
+          "id": "GigiCommunityJourneyTests/testTwoMemberCommunityJourney()",
+          "result": "Passed",
+          "seconds": 215.225,
+          "method": "Application UI on iPhone Simulator"
+        }
+      ],
+      "result": "Passed",
+      "device": {
+        "platform": "iOS Simulator",
+        "deviceName": "Gigi QA",
+        "modelName": "iPhone 17 Pro",
+        "osVersion": "26.3.1",
+        "osBuildNumber": "23D8133",
+        "architecture": "x86_64"
+      },
+      "caseRowCountMatchesSummary": true,
+      "elapsedSeconds": 249.119
+    },
+    {
+      "phase": "offline-1",
+      "scope": "Disconnected transport, failure and recovery",
+      "mode": "iPhone Simulator UI tests on a copy with opt-in transport fault injection",
+      "state": "Final",
+      "counts": {
+        "total": 4,
+        "passed": 3,
+        "failed": 1,
+        "skipped": 0,
+        "expectedFailures": 0
+      },
+      "tests": [
+        {
+          "id": "GigiCommunityJourneyTests/testFailedOutgoingTextCanBeRetriedAfterRestart()",
+          "result": "Failed",
+          "seconds": 199.24,
+          "method": "Injected send failure, restart, then real delivery retry"
+        },
+        {
+          "id": "GigiOfflineFunctionalTests/testAgreementsReloadOnlineAfterRestartWithoutFaultInjection()",
+          "result": "Passed",
+          "seconds": 32.087,
+          "method": "Injected disconnection, then normal online request after relaunch"
+        },
+        {
+          "id": "GigiOfflineFunctionalTests/testBothAgreementsUseTheSavedCopyWhenDisconnected()",
+          "result": "Passed",
+          "seconds": 25.506,
+          "method": "Injected network disconnection"
+        },
+        {
+          "id": "GigiOfflineFunctionalTests/testOfflineSignInPreservesTheFormAndAllowsRetry()",
+          "result": "Passed",
+          "seconds": 22.742,
+          "method": "Injected network disconnection"
+        }
+      ],
+      "result": "Failed",
+      "device": {
+        "platform": "iOS Simulator",
+        "deviceName": "Gigi QA",
+        "modelName": "iPhone 17 Pro",
+        "osVersion": "26.3.1",
+        "osBuildNumber": "23D8133",
+        "architecture": "x86_64"
+      },
+      "caseRowCountMatchesSummary": true,
+      "elapsedSeconds": 339.66
+    },
+    {
+      "phase": "publish-fault-1",
+      "scope": "Offline publishing, draft restoration and single-charge retry",
+      "mode": "iPhone Simulator UI tests on a copy with opt-in transport fault injection",
+      "state": "Final",
+      "counts": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "expectedFailures": 0
+      },
+      "tests": [
+        {
+          "id": "GigiJourneyTests/testOfflinePublishingKeepsDraftAndRetryChargesExactlyOnce()",
+          "result": "Passed",
+          "seconds": 251.28,
+          "method": "Injected publishing connection failure, then restart and online retry"
+        }
+      ],
+      "result": "Passed",
+      "device": {
+        "platform": "iOS Simulator",
+        "deviceName": "Gigi QA",
+        "modelName": "iPhone 17 Pro",
+        "osVersion": "26.3.1",
+        "osBuildNumber": "23D8133",
+        "architecture": "x86_64"
+      },
+      "caseRowCountMatchesSummary": true,
+      "elapsedSeconds": 299.073
+    }
+  ]
+}

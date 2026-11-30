@@ -4,6 +4,7 @@ struct WorkScreen: View {
     @EnvironmentObject private var app: GigiStore
     @Environment(\.dismiss) private var dismiss
     let id: String
+    @State private var replyTargetID: String?
     @State private var revision: Work?
     @State private var removing = false
     @State private var reportTarget: ReportTarget?
@@ -31,7 +32,7 @@ struct WorkScreen: View {
                                 }
                             }.font(.caption)
                             DanceTitle("Discussion")
-                            DiscussionRows(workID: id)
+                            DiscussionRows(workID: id, replyTargetID: $replyTargetID)
                         } else {
                             Text(work.status.capitalized).font(.headline).foregroundStyle(Palette.mint)
                             if let reason = work.reason, !reason.isEmpty { Text(reason) }
@@ -42,11 +43,12 @@ struct WorkScreen: View {
                     }.padding(16)
                 }
                 .safeAreaInset(edge: .bottom) {
-                    if work.status == "approved" { DiscussionInput(workID: id).padding(.horizontal, 14).background(.black) }
+                    if work.status == "approved" { DiscussionInput(workID: id, replyTargetID: $replyTargetID).padding(.horizontal, 14).background(.black) }
                 }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
+                            if work.status == "approved" { WorkShareLink(work: work) }
                             if work.authorID == app.userID {
                                 Button("Remove Work", role: .destructive) { removing = true }
                             } else {
@@ -154,26 +156,40 @@ struct MediaReportSheet: View {
 struct DiscussionRows: View {
     @EnvironmentObject private var app: GigiStore
     let workID: String
+    @Binding var replyTargetID: String?
     var openProfile: ((Route) -> Void)? = nil
     @State private var report: ReportTarget?
     @State private var removal: DanceComment?
     @State private var blocking: DanceComment?
 
     var body: some View {
-        let comments = app.ordered(app.data.discussion(for: workID), list: "discussion-\(workID)", id: \.id)
+        let comments = DanceComment.inThreadOrder(app.data.discussion(for: workID))
+        let byID = Dictionary(uniqueKeysWithValues: comments.map { ($0.id, $0) })
         if comments.isEmpty { Text("Be the first to comment.").font(.subheadline).foregroundStyle(.secondary) }
         VStack(alignment: .leading, spacing: 12) {
             ForEach(comments) { comment in
                 let dancer = app.data.dancer(comment.authorID)
-                HStack(alignment: .top, spacing: 10) {
+                let parent = comment.parentID.flatMap { byID[$0] }
+                HStack(alignment: .top, spacing: 6) {
                     Button { if let openProfile { openProfile(.creator(comment.authorID)) } else { app.open(.creator(comment.authorID)) } } label: {
                         CommunityAvatar(dancer: dancer, size: 45)
                     }.accessibilityLabel("View \(dancer?.name ?? "dancer")")
                     VStack(alignment: .leading, spacing: 5) {
                         Text(dancer?.name ?? "Dancer").font(.subheadline.bold())
+                        if let parent {
+                            Text("Reply to \(app.data.dancer(parent.authorID)?.name ?? "Dancer")")
+                                .font(.caption).foregroundStyle(Palette.mint)
+                        }
                         Text(comment.text).font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
+                    Button { replyTargetID = comment.id } label: {
+                        Image(systemName: "arrowshape.turn.up.left").font(.subheadline)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Reply")
+                    .accessibilityHint("Reply to \(dancer?.name ?? "this dancer")")
+                    .accessibilityIdentifier("discussion.reply." + comment.id)
                     Menu {
                         if app.userID == comment.authorID {
                             Button("Remove Comment", role: .destructive) { removal = comment }
@@ -185,7 +201,7 @@ struct DiscussionRows: View {
                     } label: {
                         Image(systemName: "ellipsis").rotationEffect(.degrees(90)).frame(width: 44, height: 44).contentShape(Rectangle())
                     }.accessibilityLabel("Comment options")
-                }
+                }.padding(.leading, parent == nil ? 0 : 18)
             }
         }
         .sheet(item: $report) { target in MediaReportSheet(id: target.id, kind: target.kind) }
@@ -205,40 +221,81 @@ struct DiscussionRows: View {
 struct DiscussionInput: View {
     @EnvironmentObject private var app: GigiStore
     let workID: String
+    @Binding var replyTargetID: String?
     @State private var draft = ""
     @State private var sending = false
     @State private var requestID = UUID()
     @State private var requestText = ""
+    @State private var requestParent: String?
     @FocusState private var focused: Bool
+
+    private var parent: DanceComment? {
+        guard let replyTargetID else { return nil }
+        return app.data.comments.first { $0.id == replyTargetID && $0.workID == workID && !app.data.blocked.contains($0.authorID) }
+    }
+
     var body: some View {
-        HStack {
-            TextField("Add a comment…", text: $draft, axis: .vertical)
-                .lineLimit(1...4).focused($focused).foregroundStyle(.black).environment(\.colorScheme, .light)
-            Button(sending ? "Sending" : "Send") {
-                let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !text.isEmpty && !sending else { return }
-                guard text.unicodeScalars.count <= 2000 else { app.fail("Keep your comment to 2,000 characters or fewer."); return }
-                if text != requestText { requestID = UUID(); requestText = text }
-                sending = true
-                Task {
-                    defer { sending = false }
-                    do {
-                        try await app.mutate("comment", ["id": workID, "text": text, "requestID": requestID.uuidString])
-                        requestText = ""
-                        if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text { draft = ""; focused = false }
-                    } catch { app.present(error) }
-                }
-            }.font(.subheadline.bold()).foregroundStyle(.black).padding(.horizontal, 14).frame(minHeight: 44)
-                .background(Palette.gradient, in: Capsule()).disabled(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        VStack(alignment: .leading, spacing: 0) {
+            if replyTargetID != nil {
+                HStack {
+                    if let parent {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Replying to \(app.data.dancer(parent.authorID)?.name ?? "Dancer")").font(.caption.bold())
+                            Text(parent.text).font(.caption).lineLimit(1)
+                        }
+                    } else { Text("Original comment unavailable").font(.caption) }
+                    Spacer()
+                    Button { replyTargetID = nil } label: {
+                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                    }.accessibilityLabel("Cancel reply")
+                }.foregroundStyle(.white)
+            }
+            HStack {
+                TextField(replyTargetID == nil ? "Add a comment…" : "Add a reply…", text: $draft, axis: .vertical)
+                    .lineLimit(1...4).focused($focused).foregroundStyle(.black).environment(\.colorScheme, .light)
+                Button(sending ? "Sending" : "Send", action: send)
+                    .font(.subheadline.bold()).foregroundStyle(.black).padding(.horizontal, 14).frame(minHeight: 44)
+                    .background(Palette.gradient, in: Capsule())
+                    .disabled(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (replyTargetID != nil && parent == nil))
+            }
+            .padding(.leading, 15).padding(4).background(.white, in: RoundedRectangle(cornerRadius: 24))
         }
-        .padding(.leading, 15).padding(4).background(.white, in: RoundedRectangle(cornerRadius: 24))
         .padding(.vertical, 6)
+        .onChange(of: replyTargetID) { _, id in if id != nil { focused = true } }
+    }
+
+    private func send() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let target = replyTargetID
+        guard !text.isEmpty, !sending else { return }
+        guard text.unicodeScalars.count <= 2000 else { app.fail("Keep your comment to 2,000 characters or fewer."); return }
+        if text != requestText || target != requestParent {
+            requestID = UUID()
+            requestText = text
+            requestParent = target
+        }
+        var fields = ["id": workID, "text": text, "requestID": requestID.uuidString]
+        fields["parentID"] = target
+        sending = true
+        Task {
+            defer { sending = false }
+            do {
+                try await app.mutate(target == nil ? "comment" : "reply", fields)
+                requestText = ""
+                if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text && replyTargetID == target {
+                    draft = ""
+                    replyTargetID = nil
+                    focused = false
+                }
+            } catch { app.present(error) }
+        }
     }
 }
 
 struct DiscussionSheet: View {
     @Environment(\.dismiss) private var dismiss
     let workID: String
+    @State private var replyTargetID: String?
     var openProfile: ((Route) -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -246,8 +303,8 @@ struct DiscussionSheet: View {
                 DanceTitle("Comments"); Spacer()
                 Button { dismiss() } label: { Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle()) }.accessibilityLabel("Close")
             }
-            ScrollView { DiscussionRows(workID: workID, openProfile: openProfile).frame(maxWidth: .infinity, alignment: .leading) }
-            DiscussionInput(workID: workID)
+            ScrollView { DiscussionRows(workID: workID, replyTargetID: $replyTargetID, openProfile: openProfile).frame(maxWidth: .infinity, alignment: .leading) }
+            DiscussionInput(workID: workID, replyTargetID: $replyTargetID)
         }
         .padding(.horizontal, 16).padding(.top, 10)
         .background(Color.black).foregroundStyle(.white).buttonStyle(.plain).presentationDetents([.medium, .large])

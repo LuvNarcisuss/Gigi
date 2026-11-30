@@ -1,0 +1,19 @@
+{
+  "sourceSize": [
+    250,
+    140
+  ],
+  "screenshotSize": [
+    1206,
+    2622
+  ],
+  "photoVerticalRange": [
+    973,
+    1649
+  ],
+  "displayedAspectRatio": 1.7840236686390532,
+  "sourceAspectRatio": 1.7857142857142858,
+  "meanRGBPixelError": 0.42,
+  "leftSixthError": 0.36,
+  "rightSixthError": 0.44
+}

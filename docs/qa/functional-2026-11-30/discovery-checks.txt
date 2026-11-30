@@ -1,0 +1,10 @@
+QUERY Gigi Studio MATCHES true
+QUERY gigi_studio MATCHES true
+QUERY @gigi_studio MATCHES false
+QUERY    GIGI_STUDIO   MATCHES true
+All approved eligible videos: 12 chronological: true
+Actual positive-score popular clips: 10 actual scores [13, 12, 10, 9, 9, 9, 8, 8, 5, 1]
+Live Popular score inversions after refresh: 100 of 100
+Five ordered comments lose chronology after refresh: 100 of 100
+Visible dancer suggestions have portraits and exclude viewer: true
+Hidden author's videos removed from both filters: true

@@ -27,14 +27,10 @@ struct WalletScreen: View {
             Image("walletBanner").resizable().scaledToFit()
                 .overlay(alignment: .leading) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(purchases.isLocalSession ? "StoreKit Test Coins" : "My Coins").font(.headline)
-                        Text(purchases.isLocalSession ? purchases.testBalance?.formatted() ?? "—" : app.data.balance.formatted())
+                        Text("My Coins").font(.headline)
+                        Text(purchases.displayedBalance(in: app)?.formatted() ?? "—")
                             .font(.system(size: 29, weight: .heavy, design: .rounded))
                             .accessibilityIdentifier("wallet.balance")
-                        if purchases.isLocalSession {
-                            Text("Account balance · \(app.data.balance.formatted()) Coins")
-                                .font(.caption).accessibilityIdentifier("wallet.accountBalance")
-                        }
                     }.foregroundStyle(.black).padding(.leading, 24)
                 }.padding(.horizontal, 16).padding(.vertical, 10)
             VStack(spacing: 0) {

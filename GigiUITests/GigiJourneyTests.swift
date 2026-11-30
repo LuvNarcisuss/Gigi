@@ -29,12 +29,20 @@ final class GigiJourneyTests: XCTestCase {
     @MainActor
     func testWelcomeAndAccountForms() throws {
         continueAfterFailure = false
+        func checkCredentials(_ secureFields: [String]) {
+            XCTAssertEqual(app.textFields.allElementsBoundByIndex.map(\.identifier), ["auth.email"])
+            XCTAssertEqual(app.secureTextFields.allElementsBoundByIndex.map(\.identifier), secureFields)
+            let recovery = NSPredicate(format: "identifier == %@ OR label ==[c] %@", "auth.forgotPassword", "Forgot password?")
+            XCTAssertFalse(app.buttons.matching(recovery).firstMatch.exists)
+        }
         try welcome()
+        checkCredentials(["auth.password"])
         let consent = app.buttons["Accept the Terms of Use and Privacy Policy"]
         XCTAssertEqual(consent.value as? String, "Unchecked")
         try agreementsAndValidation()
         try revealAndTap(app.buttons["auth.mode.register"], "Switch to sign-up")
         try expect(app.secureTextFields["auth.confirmation"], "Secure confirmation field")
+        checkCredentials(["auth.password", "auth.confirmation"])
         try capturePage("SignUp")
         try revealAndTap(app.buttons["auth.submit"], "Submit empty sign-up")
         try expect(app.alerts.staticTexts["Enter a valid email address."], "Empty sign-up alert")
@@ -205,7 +213,11 @@ final class GigiJourneyTests: XCTestCase {
         try revealAndTap(app.buttons["Saved"], "Open saved work")
         try expect(app.buttons["Travel through the turn, Lyrical"], "A saved dance performance")
         try tap(app.buttons["Home"], "Return to Home")
-        try tap(app.buttons["Browse Footwork Exchange"], "Browse the community challenge")
+        try tap(app.buttons["home.search"], "Find the archived challenge")
+        let challengeSearch = app.textFields["Search dancers, clips, and challenges"]
+        try enter("Footwork Exchange", into: challengeSearch, name: "Archived challenge name")
+        if app.keyboards.buttons["Search"].isHittable { app.keyboards.buttons["Search"].tap() }
+        try revealAndTap(app.buttons["search.challenge.42000000-0000-4000-8000-000000000001"], "Open the original challenge")
         let entry = app.buttons.matching(NSPredicate(format: "label == %@", "Watch clip: Red kicks on the night court, Hip-Hop")).firstMatch
         try reveal(entry, "A cast challenge entry")
         try capturePage("StudioChallenge")
@@ -393,7 +405,8 @@ final class GigiJourneyTests: XCTestCase {
         try waitUntil("Playback to start", timeout: 25) { elapsed.exists && elapsed.label != "0:00" }
         try tap(app.buttons["player.toggle"], "Pause the first clip")
         let pausedAt = elapsed.label
-        try tap(app.buttons["Mute"], "Mute before changing clips")
+        let mutedFirstClip = app.buttons["Mute"].exists
+        if mutedFirstClip { try tap(app.buttons["Mute"], "Mute an audible clip before paging") }
         attach("SwipeStart")
         drag(from: 0.64, to: 0.54, speed: 180, hold: 0.4)
         try check(captions[0])
@@ -402,8 +415,8 @@ final class GigiJourneyTests: XCTestCase {
         drag(from: 0.68, to: 0.24, speed: 210, hold: 0.5)
         try check(captions[1])
         attach("SwipeEnd")
-        try expect(app.buttons["Unmute"], "Keep mute across clips")
         try waitUntil("Incoming video to play", timeout: 25) { elapsed.exists && elapsed.label != "0:00" }
+        if mutedFirstClip { XCTAssertFalse(app.buttons["Mute"].exists, "Audible clips should retain the mute preference.") }
 
         drag(from: 0.30, to: 0.77, speed: 450, hold: 0)
         try check(captions[0])
@@ -443,6 +456,9 @@ final class GigiJourneyTests: XCTestCase {
         try revealAndTap(editorialClip, "Play Gigi Studio’s published Footwork Exchange")
         try check("Footwork Exchange")
         try expect(app.buttons["player.comments"], "Visible clip controls")
+        try waitUntil("Footwork video frames are playing", timeout: 25) { elapsed.exists && elapsed.label != "0:00" }
+        XCTAssertFalse(app.buttons["Mute"].exists)
+        XCTAssertFalse(app.buttons["Unmute"].exists)
         XCTAssertFalse(gift.exists, "Another creator’s published clip must not offer gifts.")
         try tap(app.buttons["player.report"], "Open clip reporting")
         try expect(app.staticTexts["Report Work"], "Report sheet for the current clip")
@@ -533,12 +549,13 @@ final class GigiJourneyTests: XCTestCase {
         try startStudioSession()
         try tap(app.buttons["home.search"], "Search for the publisher")
         let search = app.textFields["Search dancers, clips, and challenges"]
-        try enter("gigi_studio", into: search, name: "Publisher handle")
+        try enter("@gigi_studio", into: search, name: "Displayed publisher handle")
         let publisher = app.buttons["search.dancer.41000000-0000-4000-8000-000000000001"]
         try tap(publisher, "Open the Gigi Studio profile")
         try expect(app.staticTexts["@gigi_studio"], "Publisher handle")
         try expect(app.staticTexts["Gigi Studio"], "Publisher name")
         try expect(app.buttons["Videos"], "Publisher video collection")
+        XCTAssertFalse(app.buttons["Message"].exists, "An editorial publisher cannot receive a private message.")
         try capturePage("StudioPublisherProfile")
 
         let videoAuthor = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "clip.author.")).firstMatch
@@ -1042,23 +1059,32 @@ final class GigiJourneyTests: XCTestCase {
         try tap(app.buttons["home.search"], "Close Home search")
 
         let join = app.buttons["Join Now"]
-        try tap(join, "Open the active challenge invitation")
-        try expect(app.buttons["Cancel"], "Challenge cancellation")
-        attach("ChallengeInvitation")
-        try tap(app.buttons["Cancel"], "Cancel the invitation")
-        try expect(app.buttons["Create a post"], "Home after cancellation")
-        try tap(join, "Reopen challenge invitation")
-        try expect(app.buttons["Cancel"], "Challenge invitation")
-        try tap(app.buttons["Join Now"].firstMatch, "Confirm the challenge")
-        try expect(app.buttons["Create My Entry"], "Challenge overview")
-        attach("ChallengeDetails")
-        try tap(app.buttons["Create My Entry"], "Create a challenge entry")
-        try expect(app.buttons["Record"], "Challenge entry camera")
-        try expect(app.buttons["Remove"], "Attached challenge")
-        attach("ChallengeComposer")
-        try back()
-        try expect(app.buttons["Create My Entry"], "Restored challenge overview")
-        try back()
+        if join.exists {
+            try tap(join, "Open the active challenge invitation")
+            try expect(app.buttons["Cancel"], "Challenge cancellation")
+            attach("ChallengeInvitation")
+            try tap(app.buttons["Cancel"], "Cancel the invitation")
+            try expect(app.buttons["Create a post"], "Home after cancellation")
+            try tap(join, "Reopen challenge invitation")
+            try expect(app.buttons["Cancel"], "Challenge invitation")
+            try tap(app.buttons["challenge.confirm"], "Confirm the challenge")
+            try expect(app.buttons["Create My Entry"], "Challenge overview")
+            attach("ChallengeDetails")
+            try tap(app.buttons["Create My Entry"], "Create a challenge entry")
+            try expect(app.buttons["Record"], "Challenge entry camera")
+            try expect(app.buttons["Remove"], "Attached challenge")
+            attach("ChallengeComposer")
+            try back()
+            try expect(app.buttons["Create My Entry"], "Restored challenge overview")
+            try back()
+        } else if app.buttons["View Entries"].exists {
+            try tap(app.buttons["View Entries"], "Open the latest archived challenge")
+            try expect(app.staticTexts["Submissions Closed"], "Entries are archived")
+            XCTAssertFalse(app.buttons["Create My Entry"].exists)
+            try back()
+        } else {
+            try expect(app.staticTexts["No open challenge"], "Empty challenge calendar")
+        }
         try tap(app.buttons["Create a post"], "Create a regular post")
         try expect(app.buttons["Upload"], "Regular post upload")
         attach("PostComposer")
@@ -1275,15 +1301,14 @@ final class GigiJourneyTests: XCTestCase {
     }
 
     @MainActor private func checkWalletBalance(_ amount: Int) throws {
+        try waitUntil("Current profile wallet balance") {
+            self.walletShortcut.value as? String == "\(amount.formatted()) Coins"
+        }
         try revealAndTap(walletShortcut, "Open the account wallet")
         let balance = app.staticTexts["wallet.balance"]
         try expect(balance, "Wallet balance")
-        let account = app.staticTexts["wallet.accountBalance"]
-        if account.exists {
-            XCTAssertEqual(account.label, "Account balance · \(amount) Coins")
-        } else {
-            XCTAssertEqual(balance.label, String(amount))
-        }
+        XCTAssertEqual(balance.label, amount.formatted())
+        XCTAssertFalse(app.staticTexts["wallet.accountBalance"].exists)
         try back()
     }
 
@@ -1462,5 +1487,87 @@ private struct JourneyAccount {
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw JourneyIssue("The QA service returned no HTTP response.") }
         return (data, http.statusCode)
+    }
+}
+
+extension GigiJourneyTests {
+    @MainActor
+    func testPracticeFramingAndWorkLinks() throws {
+        try startStudioSession()
+        try tap(app.buttons["Clips"], "Open Clips")
+        let workID = "43000000-0000-4000-8000-000000000001"
+        try revealAndTap(app.buttons["clip.card." + workID], "Play Footwork Exchange")
+        let toggle = app.buttons["player.toggle"]
+        try waitUntil("Official example is playing", timeout: 25) { toggle.exists && toggle.label == "Pause" }
+        try tap(toggle, "Pause practice")
+        let seek = app.sliders["Playback position"]
+        seek.adjust(toNormalizedSliderPosition: 0.94)
+        try waitUntil("Footwork example at six seconds") { self.app.staticTexts["player.elapsed"].label == "0:06" }
+        XCTAssertFalse(app.buttons["Mute"].exists)
+        XCTAssertFalse(app.buttons["Unmute"].exists)
+        let frame = try XCTUnwrap(app.screenshot().image.cgImage)
+        func meanColor(x: Double, y: Double) throws -> [UInt8] {
+            let patch = try XCTUnwrap(frame.cropping(to: CGRect(x: x * Double(frame.width), y: y * Double(frame.height), width: 15, height: 15)))
+            var rgba = [UInt8](repeating: 0, count: 4)
+            try rgba.withUnsafeMutableBytes { data in
+                let context = try XCTUnwrap(CGContext(data: data.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.interpolationQuality = .high
+                context.draw(patch, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            }
+            return Array(rgba.prefix(3))
+        }
+        XCTAssertLessThan(try meanColor(x: 0.32, y: 0.25).max() ?? 255, 12, "The area above this landscape frame should be letterboxed.")
+        XCTAssertGreaterThan(try meanColor(x: 0.30, y: 0.50).max() ?? 0, 30, "The dancer's source frame should be visible.")
+        attach("FullWidthFootworkAtSixSeconds")
+        try tap(app.buttons["Clip options"], "Open clip options")
+        try expect(app.buttons["Share Work"], "Public clip sharing")
+        try tap(app.buttons["Refresh Clips"], "Refresh the clip queue")
+        try expect(app.buttons["player.surface"], "Keep the current practice clip")
+        XCTAssertEqual(app.buttons["player.surface"].value as? String, "Footwork Exchange")
+        let url = try XCTUnwrap(URL(string: "gigi://work/" + workID))
+        XCUIDevice.shared.system.open(url)
+        try expect(app.staticTexts["Discussion"], "Open the shared public work", timeout: 25)
+        try expect(app.staticTexts["Footwork Exchange"], "The link resolves to its original work")
+        let missing = try XCTUnwrap(URL(string: "gigi://work/" + UUID().uuidString.lowercased()))
+        XCUIDevice.shared.system.open(missing)
+        try expect(app.alerts.staticTexts["This work is unavailable."], "Unavailable shared work", timeout: 25)
+        try tap(app.alerts.buttons["OK"], "Dismiss the unavailable link")
+        try tap(app.buttons["Work options"], "Open work actions")
+        try tap(app.buttons["Share Work"], "Open native sharing")
+        let shareSheet = app.otherElements["ActivityListView"]
+        try expect(shareSheet, "The native share sheet")
+        try expect(shareSheet.descendants(matching: .any).matching(NSPredicate(format: "label == %@", url.absoluteString)).firstMatch,
+                   "The share sheet contains the exact public work link")
+        try expect(shareSheet.cells.matching(NSPredicate(format: "label == %@", "Copy")).firstMatch, "The share sheet offers Copy")
+        attach("NativeApprovedWorkShare")
+    }
+}
+
+extension GigiJourneyTests {
+    @MainActor
+    func testLiveChallengeAndCommentReplyControls() throws {
+        try startStudioSession()
+        let join = app.buttons["Join Now"]
+        if join.exists {
+            try tap(join, "Inspect the current challenge")
+            try tap(app.buttons["challenge.confirm"], "Open the current challenge")
+            try expect(app.buttons["Create My Entry"], "Accept entries while the challenge is open")
+            try expect(app.staticTexts["Example Routine"], "Scheduled example routine")
+        } else {
+            try tap(app.buttons["View Entries"], "Open archived entries")
+            try expect(app.staticTexts["Submissions Closed"], "Closed challenge state")
+            XCTAssertFalse(app.buttons["Create My Entry"].exists)
+        }
+        attach("ChallengeAvailability")
+        let link = try XCTUnwrap(URL(string: "gigi://work/43000000-0000-4000-8000-000000000001"))
+        XCUIDevice.shared.system.open(link)
+        try expect(app.staticTexts["Discussion"], "Open the editorial work discussion", timeout: 25)
+        let reply = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discussion.reply.")).firstMatch
+        try revealAndTap(reply, "Select a comment to reply to")
+        try expect(app.buttons["Cancel reply"], "Composer targets the selected comment")
+        attach("TargetedCommentComposer")
+        try tap(app.buttons["Cancel reply"], "Return to a top-level comment")
+        XCTAssertFalse(app.buttons["Cancel reply"].exists)
     }
 }

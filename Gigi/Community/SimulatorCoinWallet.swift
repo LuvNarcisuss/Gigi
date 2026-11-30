@@ -30,16 +30,34 @@ enum SimulatorCoinWallet {
 
     static func entries(for owner: String) throws -> [WalletEntry] {
         let url = try file(for: owner)
-        do { return try JSONDecoder().decode([WalletEntry].self, from: Data(contentsOf: url)) }
+        do {
+            let rows = try JSONDecoder().decode([WalletEntry].self, from: Data(contentsOf: url))
+            return try validate(rows).entries
+        }
         catch let error as CocoaError where error.code == .fileReadNoSuchFile { return [] }
     }
 
     static func balance(_ entries: [WalletEntry]) throws -> Int {
-        try entries.reduce(0) { total, entry in
-            let (sum, overflow) = total.addingReportingOverflow(entry.coins)
-            guard !overflow, entry.coins > 0 else { throw ServiceProblem("The test wallet could not be read.") }
-            return sum
+        try validate(entries).balance
+    }
+
+    private static func validate(_ entries: [WalletEntry]) throws -> (entries: [WalletEntry], balance: Int) {
+        var quantities: [String: Int] = [:]
+        var unique: [WalletEntry] = []
+        var balance = 0
+        for entry in entries {
+            guard entry.coins > 0 else { throw ServiceProblem("The test wallet could not be read.") }
+            if let previous = quantities[entry.id] {
+                guard previous == entry.coins else { throw ServiceProblem("The test purchase needs review.") }
+                continue
+            }
+            let (sum, overflow) = balance.addingReportingOverflow(entry.coins)
+            guard !overflow else { throw ServiceProblem("The test wallet could not be read.") }
+            balance = sum
+            quantities[entry.id] = entry.coins
+            unique.append(entry)
         }
+        return (unique, balance)
     }
 
     // The queue on the main actor serializes the read, duplicate check and atomic replacement.

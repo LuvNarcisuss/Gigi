@@ -158,17 +158,17 @@ struct AccountEntry: View {
     }
     private func submit() {
         guard !busy else { return }
+        focused = nil
         let address = email.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
         guard address.utf8.count <= 254,
               address.range(of: #"^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$"#, options:.regularExpression) != nil else {
-            focused = .email; app.fail("Enter a valid email address."); return
+            app.fail("Enter a valid email address."); return
         }
-        guard !password.isEmpty else { focused = .password; app.fail("Enter your password."); return }
+        guard !password.isEmpty else { app.fail("Enter your password."); return }
         guard !register || password.utf8.elementsEqual(confirmation.utf8) else {
-            focused = .confirmation; app.fail("The passwords do not match."); return
+            app.fail("The passwords do not match."); return
         }
         guard consent else { app.fail("Read and accept the Terms of Use and Privacy Policy to continue."); return }
-        focused = nil
         busy = true
         let signingUp = register
         Task {

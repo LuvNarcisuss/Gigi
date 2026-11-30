@@ -15,28 +15,31 @@ extension CommunitySnapshot {
     }
 
     func clips(popular: Bool) -> [Work] {
-        let videos = discoverableWorks.filter { $0.kind == "video" }
-        if popular {
-            return videos.filter { ($0.recentEngagement ?? 0) > 0 }.sorted {
-                let first = $0.recentEngagement ?? 0
-                let second = $1.recentEngagement ?? 0
-                return first == second ? $0.createdAt > $1.createdAt : first > second
-            }
-        }
-        return videos.sorted { $0.createdAt > $1.createdAt }
+        let videos = discoverableWorks.filter { $0.kind == "video" && (!popular || ($0.recentEngagement ?? 0) > 0) }
+        let dated: [(work: Work, date: Date)] = videos.map { ($0, danceDate($0.createdAt) ?? Date.distantPast) }
+        return dated.sorted { lhs, rhs in
+            let leftScore = lhs.work.recentEngagement ?? 0
+            let rightScore = rhs.work.recentEngagement ?? 0
+            if popular && leftScore != rightScore { return leftScore > rightScore }
+            if lhs.date != rhs.date { return lhs.date > rhs.date }
+            return lhs.work.id < rhs.work.id
+        }.map { $0.work }
     }
 
     func discussion(for workID: String) -> [DanceComment] {
-        comments.filter { $0.workID == workID && !blocked.contains($0.authorID) }
-            .sorted { $0.createdAt < $1.createdAt }
+        let visible = comments.filter { $0.workID == workID && !blocked.contains($0.authorID) }
+        let dated: [(comment: DanceComment, date: Date)] = visible.map { ($0, danceDate($0.createdAt) ?? Date.distantPast) }
+        return dated.sorted { lhs, rhs in
+            if lhs.date != rhs.date { return lhs.date < rhs.date }
+            return lhs.comment.id < rhs.comment.id
+        }.map { $0.comment }
     }
 }
 
 func danceDate(_ value: String?) -> Date? {
     guard let value else { return nil }
-    let formatter = ISO8601DateFormatter()
-    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    return formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+    return (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(value))
+        ?? (try? Date.ISO8601FormatStyle().parse(value))
 }
 
 extension DanceChallenge {
@@ -195,6 +198,7 @@ private struct ChallengeInvitation: View {
         Button(open ? "Join Now" : "View Entries", action: confirm)
             .font(.subheadline.bold()).foregroundStyle(.white)
             .padding(.horizontal, 18).frame(minWidth: 88, minHeight: 44).background(.black, in: Capsule())
+            .accessibilityIdentifier("challenge.confirm")
     }
 }
 
@@ -217,7 +221,8 @@ private struct ChallengeBanner: View {
                 VStack(alignment: .leading) {
                     Text(challenge?.title ?? "Weekly Challenge").font(.headline.bold())
                     if let deadline = danceDate(challenge?.deadline) {
-                        Text("Ends \(deadline.formatted(date: .abbreviated, time: .omitted))").font(.caption)
+                        let label = deadline > date ? "Ends" : "Ended"
+                        Text("\(label) \(deadline.formatted(date: .abbreviated, time: .omitted))").font(.caption)
                     } else {
                         Text("No open challenge").font(.caption)
                     }
@@ -260,7 +265,7 @@ private struct DiscoveryResults: View {
         return trimmed.isEmpty || value.localizedCaseInsensitiveContains(trimmed)
     }
     var body: some View {
-        let dancers = app.data.dancers.filter { !app.data.blocked.contains($0.id) && matches("\($0.name) \($0.handle)") }
+        let dancers = app.data.dancers.filter { !app.data.blocked.contains($0.id) && $0.matchesSearch(query) }
         let works = app.data.clips(popular: false).filter { matches("\($0.caption) \($0.style) \(app.data.dancer($0.authorID)?.name ?? "")") }
         let challenges = app.data.challenges.filter { matches("\($0.title) \($0.prompt)") }
         Group {
@@ -272,7 +277,7 @@ private struct DiscoveryResults: View {
                         CommunityAvatar(dancer: dancer)
                         Text(dancer.name)
                         Spacer()
-                        Text(dancer.handle).font(.caption)
+                        Text("@" + dancer.handle).font(.caption)
                     }
                     .contentShape(Rectangle())
                 }.accessibilityIdentifier("search.dancer." + dancer.id)
@@ -293,7 +298,7 @@ private struct DiscoveryResults: View {
             ForEach(app.ordered(challenges, list: "search-challenges", tab: 0, id: \.id)) { challenge in
                 Button { app.open(.challenge(challenge.id)) } label: {
                     HStack { Text(challenge.title); Spacer(); Image(systemName: "chevron.right") }.frame(minHeight: 44)
-                }
+                }.accessibilityIdentifier("search.challenge." + challenge.id)
             }
         }
     }
@@ -393,7 +398,7 @@ struct ClipsScreen: View {
                     CommunityEmpty(title: popular ? "No popular clips this week." : "No clips available yet.")
                     if popular { Button("Browse All Clips") { popular = false }.foregroundStyle(Palette.mint) }
                 }
-                WorkGrid(works: app.ordered(works, list: "clips-\(popular)", tab: 1, id: \.id))
+                WorkGrid(works: popular ? works : app.ordered(works, list: "clips-false", tab: 1, id: \.id))
             }.padding(.horizontal, 14).padding(.bottom, 20)
         }
         .background(Color.black).foregroundStyle(.white).buttonStyle(.plain)

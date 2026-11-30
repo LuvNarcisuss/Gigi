@@ -1,0 +1,6 @@
+PASS: production catalog callback retained two available products from nine; Wallet's selection enabled both returned offers and disabled a missing offer.
+PASS: empty catalog disabled checkout; a later full catalog restored all nine offers.
+PASS: deferred callback marks pending and awaiting approval; checkout disabled, no finish and no credit requested.
+PASS: failed callback after deferral emits the failure modal, finishes once, requests no credit, and restores checkout after queue removal.
+PASS: canceled callback emits Purchase canceled, requests no credit, and returns to enabled checkout.
+Layer: source-derived macOS callbacks with explicit input doubles. No StoreKit provider, sandbox, UI, signed order or real award was used.

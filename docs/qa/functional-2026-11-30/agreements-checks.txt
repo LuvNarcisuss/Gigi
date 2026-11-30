@@ -1,0 +1,2 @@
+TermsOfUse one unlocked page, verified fingerprint, mutated copy rejected. Closing headings: ["Operator", "Contact email"]
+PrivacyPolicy one unlocked page, verified fingerprint, mutated copy rejected. Closing headings: ["Operator", "Privacy contact email"]

@@ -169,7 +169,9 @@ struct CommunitySettings: View {
     @EnvironmentObject private var app: GigiStore
     @Environment(\.scenePhase) private var phase
     @Environment(\.openURL) private var openURL
-    @State private var notifications = UNAuthorizationStatus.notDetermined
+    @State private var reminder: CheckInReminder.Status?
+    @State private var changingReminder = false
+    @State private var reminderCheck = UUID()
     @State private var confirmation: AccountAction?
 
     private enum AccountAction: String, Identifiable {
@@ -193,7 +195,7 @@ struct CommunitySettings: View {
         .scrollBounceBehavior(.basedOnSize)
         .buttonStyle(.plain).communityPage("Settings")
         .task(id: phase) {
-            if phase == .active { notifications = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
+            if phase == .active { await refreshReminder() }
         }
         .alert(item: $confirmation) { action in
             if action == .delete {
@@ -217,12 +219,16 @@ struct CommunitySettings: View {
             Button { app.open(.community(.language)) } label: { row("Language", detail: "English") }
             Button { changeNotifications() } label: {
                 HStack {
-                    Text("Notifications")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Notifications")
+                        Text("Daily check-in · " + reminderTime).font(.caption).foregroundStyle(.secondary)
+                    }
                     Spacer()
                     Text(notificationLabel).foregroundStyle(.white.opacity(0.7))
-                    Image(systemName: "chevron.right").font(.caption)
                 }.profileField()
             }
+            .disabled(changingReminder || reminder == nil)
+            .accessibilityIdentifier("settings.checkInReminder")
         }
     }
 
@@ -247,25 +253,41 @@ struct CommunitySettings: View {
         }.profileField()
     }
 
+    private var reminderTime: String {
+        let time = Calendar.current.date(bySettingHour: CheckInReminder.hour, minute: 0, second: 0, of: Date()) ?? Date()
+        return time.formatted(date: .omitted, time: .shortened)
+    }
+
     private var notificationLabel: String {
-        switch notifications {
-        case .authorized, .provisional, .ephemeral: return "On"
-        case .denied: return "Off"
-        default: return "Set Up"
-        }
+        guard let reminder else { return "…" }
+        if reminder.scheduled && reminder.canDeliver { return "On" }
+        if reminder.authorization == .denied && !reminder.scheduled { return "Allow in Settings" }
+        return "Off"
+    }
+
+    private func refreshReminder() async {
+        guard let owner = app.userID else { reminder = nil; return }
+        let check = UUID()
+        reminderCheck = check
+        let status = await CheckInReminder.shared.status(for: owner)
+        if app.userID == owner && reminderCheck == check { reminder = status }
     }
 
     private func changeNotifications() {
-        if notifications == .notDetermined {
-            Task {
-                do {
-                    let center = UNUserNotificationCenter.current()
-                    _ = try await center.requestAuthorization(options: [.alert, .badge, .sound])
-                    notifications = await center.notificationSettings().authorizationStatus
-                } catch { app.fail("Notification settings could not be updated.") }
-            }
-        } else if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+        guard let owner = app.userID, let reminder, !changingReminder else { return }
+        if !reminder.scheduled, reminder.authorization == .denied,
+           let url = URL(string: UIApplication.openNotificationSettingsURLString) {
             openURL(url) { opened in if !opened { app.fail("Notification settings could not be opened.") } }
+            return
+        }
+        changingReminder = true
+        Task {
+            defer { changingReminder = false }
+            do {
+                if reminder.scheduled { await CheckInReminder.shared.disable(for: owner) }
+                else { try await CheckInReminder.shared.enable(for: owner) }
+            } catch { if app.userID == owner { app.present(error) } }
+            await refreshReminder()
         }
     }
 }

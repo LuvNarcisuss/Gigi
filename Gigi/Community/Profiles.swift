@@ -47,6 +47,7 @@ private enum SafetyPanel { case actions, report }
 
 private struct MemberProfile: View {
     @EnvironmentObject private var app: GigiStore
+    @ObservedObject private var purchases = GigiPurchases.shared
     @Environment(\.dismiss) private var dismiss
     let dancer: Dancer
     let own: Bool
@@ -192,6 +193,7 @@ private struct MemberProfile: View {
 
     private var shortcuts: some View {
         let cardAspect: CGFloat = 177.0 / 83.0
+        let coins = purchases.displayedBalance(in: app).map { "\($0.formatted()) Coins" } ?? "—"
         return HStack(spacing: 8) {
             Button { app.open(.wallet) } label: {
                 Color.clear.aspectRatio(cardAspect, contentMode: .fit)
@@ -203,7 +205,7 @@ private struct MemberProfile: View {
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("My Wallet").font(.subheadline.bold())
-                                Text("\(app.data.balance) Coins").font(.caption)
+                                Text(coins).font(.caption)
                             }
                             .lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.black)
                             .padding(.leading, 12)
@@ -213,7 +215,7 @@ private struct MemberProfile: View {
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("My Wallet")
-            .accessibilityValue("\(app.data.balance) Coins")
+            .accessibilityValue(coins)
             Button { app.open(.community(.checkIn)) } label: {
                 Color.clear.aspectRatio(cardAspect, contentMode: .fit)
                     .overlay { Image("checkInCard").resizable().scaledToFit() }
@@ -235,14 +237,16 @@ private struct MemberProfile: View {
                 }
                     .frame(maxWidth: .infinity, minHeight: 46).background(Palette.mint, in: RoundedRectangle(cornerRadius: 10))
             }.disabled(changing)
-            Button {
-                if app.requireAccount() { app.open(.chat(dancer.id)) }
-            } label: {
-                HStack(spacing: 6) {
-                    CommunityIcon(name: "chatIcon", size: 20)
-                    Text("Message")
-                }.frame(maxWidth: .infinity, minHeight: 46)
-                    .background(Palette.lime, in: RoundedRectangle(cornerRadius: 10))
+            if dancer.canMessage {
+                Button {
+                    if app.requireAccount() { app.open(.chat(dancer.id)) }
+                } label: {
+                    HStack(spacing: 6) {
+                        CommunityIcon(name: "chatIcon", size: 20)
+                        Text("Message")
+                    }.frame(maxWidth: .infinity, minHeight: 46)
+                        .background(Palette.lime, in: RoundedRectangle(cornerRadius: 10))
+                }
             }
         }.foregroundStyle(.black).font(.subheadline.weight(.semibold))
     }
@@ -358,14 +362,16 @@ struct MemberList: View {
                                     Spacer()
                                 }.contentShape(Rectangle())
                             }.disabled(kind == .blocked)
-                            Button {
-                                if kind == .blocked {
-                                    unblock = profile ?? Dancer(id: id, name: "this dancer", handle: "", bio: "")
-                                } else { app.open(.chat(id)) }
-                            } label: {
-                                CommunityIcon(name: kind == .blocked ? "trashIcon" : "chatIcon", size: 23)
-                                    .frame(width: 44, height: 44).contentShape(Rectangle())
-                            }.accessibilityLabel(kind == .blocked ? "Unblock" : "Message")
+                            if kind == .blocked || profile?.canMessage == true {
+                                Button {
+                                    if kind == .blocked {
+                                        unblock = profile ?? Dancer(id: id, name: "this dancer", handle: "", bio: "")
+                                    } else { app.open(.chat(id)) }
+                                } label: {
+                                    CommunityIcon(name: kind == .blocked ? "trashIcon" : "chatIcon", size: 23)
+                                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                                }.accessibilityLabel(kind == .blocked ? "Unblock" : "Message")
+                            }
                         }
                         .padding(10).background(CommunityStyle.panel, in: RoundedRectangle(cornerRadius: 10))
                         .contextMenu {

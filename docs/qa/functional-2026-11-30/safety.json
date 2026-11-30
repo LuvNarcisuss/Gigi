@@ -1,0 +1,42 @@
+{
+  "activeChallenge": {
+    "scope": "Temporary active challenge inside an explicit rolled-back transaction. The regular project had no active challenge at the time of the separate read-only query.",
+    "assertions": [
+      "Member saw the active schedule.",
+      "A +10 check-in supplied the one-time publishing fee. Retrying the same video attached one pending work to its challenge.",
+      "A second member could not see the pending entry. After the review role approved it, the same work ID, creator ID, challenge ID, media kind and approved status appeared in the member snapshot."
+    ],
+    "databaseOutput": {
+      "result": "Active challenge, duplicate submission, review and public challenge association passed with a temporary schedule",
+      "remaining_users": 0,
+      "remaining_works": 0,
+      "remaining_challenges": 0,
+      "remaining_media_metadata": 0,
+      "remaining_ledger_rows": 0
+    },
+    "file": "active-challenge.sql"
+  },
+  "reportAndBlock": {
+    "scope": "Two unique temporary confirmed identities. Only fixture activity was modified. Both sequences were completed with the authenticated public RPC, then rolled back.",
+    "assertions": [
+      "Reporting a saved work hid it from visible works and Saved.",
+      "Blocking the author kept the work hidden; the author retained visibility of their own work.",
+      "Unblocking first left the report in effect. Withdrawing the report next restored the same approved work and its saved membership.",
+      "Withdrawing first left the block in effect. Unblocking next restored the same approved work and its saved membership.",
+      "The two complete cycles produced exactly eight operator audit records before rollback."
+    ],
+    "databaseOutput": {
+      "fixture_auth_users": 0,
+      "fixture_profiles": 0,
+      "fixture_wallets": 0,
+      "fixture_works": 0,
+      "fixture_comments": 0,
+      "fixture_reactions": 0,
+      "fixture_ledger": 0,
+      "fixture_reports": 0,
+      "fixture_blocks": 0,
+      "fixture_audit_rows": 0
+    },
+    "file": "report-block.sql"
+  }
+}

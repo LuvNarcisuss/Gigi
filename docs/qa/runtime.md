@@ -1,8 +1,14 @@
 # Gigi iPhone acceptance
 
+The November 30 repair retest covered messaging, drafts, playback, discovery, discussion, notifications and the local wallet. Its password recovery case predates the removal of that flow. [November 30 functional repair retest](functional-repairs-2026-11-30.md).
+
+After the password recovery entry was removed on November 30, both account-entry tests passed on Gigi QA (iPhone 17 Pro, iOS 26.3.1). The sign-in and registration forms exposed only their expected credential fields. Submitting an empty form showed a dismissible validation alert. A new temporary member registered, signed in immediately using the same email and password, and reached Home without opening an email or entering a verification code. The test then signed out and removed the temporary account.
+
 The Debug configuration runs on the dedicated Gigi QA simulator, an iPhone 17 Pro with iOS 26.3. The app and its XCTest runner share one destination. The shipping app supports iPhone on iOS 17 and later. This run used a simulator build signed for local execution.
 
 ## Test conditions
+
+For account entry, check that the sign-in form offers email and password without a recovery action. Register with a new email address, matching passwords and agreement consent. After acknowledging registration, sign in directly without opening a mailbox or entering a verification code.
 
 For the dashboard sign-in regression, create a fresh, confirmed Gigi QA password account in **Authentication → Users** and pass its UUID as `GIGI_QA_DASHBOARD_ID` alongside the matching email, password and public client key. Run `GigiJourneyTests/testDashboardPasswordAccountCanSignIn` on Gigi QA, then clean up the temporary account using its own authenticated deletion endpoint. The test signs out before returning.
 
@@ -14,11 +20,15 @@ At the time of the earlier community and publishing runs, the nine coin packs ha
 
 ## Wallet checkout on Gigi QA
 
+On November 30, 2026, `testSingleCreditAndRelaunch` passed on Gigi QA (iPhone 17 Pro, iOS 26.3.1). A temporary member had 10 Coins from daily check-in and received another 400 from one Xcode purchase. Profile and Wallet both showed 410, including on the first visit to Profile after relaunching without the local checkout launch variable. Wallet showed one balance under **My Coins**. The hosted ledger retained the 10-Coin check-in. [Profile balance](wallet-balance-profile.jpg) · [Wallet balance](wallet-balance-detail.jpg)
+
+On the same build, `testCatalogAndCancellation` passed using a second account. Its profile and wallet showed zero before checkout, and cancelling at either confirmation kept the balance at zero. Both temporary accounts were deleted after verification.
+
 The shared Gigi Debug Run uses the US storefront in `Configuration/GigiCoins.storekit`. On November 27, 2026, `GigiPurchaseTests/testCatalogAndCancellation` passed on Gigi QA (iPhone 17 Pro, iOS 26.3). It opened Profile → My Wallet, checked all nine selectable quantities and prices, canceled the in-app confirmation, reopened checkout, canceled the native $0.99 payment sheet, and verified the unchanged local balance. [Wallet showing all nine prices](wallet-pack-prices.jpg).
 
 A separate run confirmed one 400-Coin Xcode purchase. The buying test stopped while the system success dialog was still open. StoreKit returned one unfinished transaction on relaunch. After the recovery fix, `GigiPurchaseTests/testRecoverExistingCredit` passed in 48.393 seconds using that original transaction. It showed exactly one +400 purchase in Activity and 400 test Coins, with the hosted account balance still at zero. It terminated the app and reopened Wallet with the launch marker disabled. All nine prices reappeared and the balance remained 400. [Wallet after relaunch](wallet-after-relaunch.jpg) · [Single credit in Activity](wallet-local-activity.jpg).
 
-To repeat catalog and cancellation coverage, run the shared Gigi scheme on Gigi QA once to activate the Xcode store, then select `testCatalogAndCancellation` with `TEST_RUNNER_GIGI_WALLET_ACCEPTANCE=1`. For checkout checks, supply the QA member credentials through `TEST_RUNNER_GIGI_WALLET_QA_EMAIL` and `TEST_RUNNER_GIGI_WALLET_QA_PASSWORD`. The recovery check only reads or settles an existing order. The separate purchase test creates a new local order and requires its own approved test scope. Apple sandbox and production checkout have not been exercised.
+To repeat catalog and cancellation coverage, run the shared Gigi scheme on Gigi QA once to activate the Xcode store, then select `testCatalogAndCancellation` with `TEST_RUNNER_GIGI_WALLET_ACCEPTANCE=1`. For checkout checks, supply the dedicated temporary member’s UUID, email and password through `TEST_RUNNER_GIGI_WALLET_QA_ID`, `TEST_RUNNER_GIGI_WALLET_QA_EMAIL` and `TEST_RUNNER_GIGI_WALLET_QA_PASSWORD`. The tests verify the account before checkout. An isolated run can supply the Base64-encoded contents of `Configuration/GigiCoins.storekit` through `TEST_RUNNER_GIGI_WALLET_STOREKIT_FIXTURE`. The recovery check only reads or settles an existing order. The separate purchase test creates a new local order and requires its own approved test scope. Apple sandbox and production checkout have not been exercised.
 
 ## Evidence
 
@@ -87,4 +97,16 @@ On November 30, 2026, `testCommunityPortraitsAcrossTabs` passed on Gigi QA (iPho
 
 ## Messages and the first friend
 
-On November 30, 2026, the friends scope of `testTwoMemberCommunityJourney` passed on Gigi QA (iPhone 17 Pro, iOS 26.3.1). A member with one incoming follower and no outgoing follows saw the welcome card. Searching by username and following a dancer added one chat shortcut. Unfollowing that dancer restored the welcome card. A separate incoming conversation remained readable. Both temporary accounts were deleted after the test. [No friends](message-welcome.jpg) · [One friend](message-first-friend.jpg)
+On November 30, 2026, the first run of the friends scope of `testTwoMemberCommunityJourney` passed on Gigi QA (iPhone 17 Pro, iOS 26.3.1). A member with one incoming follower, no outgoing follows, and no conversations saw the welcome card. Searching by username and following a dancer added one chat shortcut. Both temporary accounts were deleted after the test. [Empty inbox](message-welcome.jpg) · [One friend before chatting](message-first-friend.jpg)
+
+The updated inbox passed the same test with three temporary accounts. A dancer who was both followed and messaged appeared once in the contact strip. After unfollowing, the dancer’s avatar remained above the conversation and either entry opened the same chat. Messages from a second dancer and a new reply from the first moved the appropriate conversation to the top. All three temporary accounts were deleted. [Conversation history with no follows](message-conversation-contact.jpg)
+
+The mark-all-as-read control passed the friends journey on Gigi QA (iPhone 17 Pro, iOS 26.3.1). Tapping it in an empty inbox or a fully read conversation displayed the native **All caught up** alert. With two unread messages, cancelling the confirmation kept both unread. Confirming marked both as read on the server and retained the conversation and its messages. [Read inbox alert](messages-all-caught-up.jpg)
+
+## Conversation swipe actions
+
+On November 30, 2026, the swipe scope of `testTwoMemberCommunityJourney` passed on Gigi QA (iPhone 17 Pro, iOS 26.3.1). A left swipe revealed **Pin**, **Mark Read**, and **Delete Chat** in that order. The test pinned and unpinned a conversation, checked its position, and verified that the pin and manual unread reminder survived signing out and back in. Marking one chat as read left the other chat unread. Marking it unread preserved the sender’s read receipt. Opening the chat or using **Mark all as read** cleared the reminder. [Swipe actions on iPhone](message-swipe-actions.jpg)
+
+Cancelling deletion preserved the chat. Confirming removed its history from the member’s inbox while the sender retained the original message. A later message brought the chat back with only the new history. A message that arrived while the deletion alert was open also remained visible after confirmation.
+
+The friends scope also passed on this build, covering the welcome card, contact strip, conversation order, and mark-all control. Across the two runs, both tests passed with zero skips. The temporary accounts were deleted after each run.

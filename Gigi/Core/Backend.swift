@@ -277,8 +277,9 @@ struct SessionExpired: LocalizedError {
 }
 
 extension GigiBackend {
-    func observeMessages(onChange: @Sendable () async -> Void) async throws {
+    func observeMessages(member: String, onChange: @Sendable () async -> Void) async throws {
         let bearer = try await token()
+        guard let owner = UUID(uuidString: member) else { throw SessionExpired() }
         guard let origin,
               var parts = URLComponents(url: origin.appendingPathComponent("realtime/v1/websocket"), resolvingAgainstBaseURL: false) else {
             throw ServiceProblem("Messaging is temporarily unavailable.")
@@ -297,7 +298,9 @@ extension GigiBackend {
         try await withTaskCancellationHandler(operation: {
             defer { socket.cancel(with: .goingAway, reason: nil) }
             let change: [String: String] = ["event":"*","schema":"public","table":"gigi_messages"]
-            let config: [String: Any] = ["broadcast":["ack":false,"self":false],"presence":["key":""],"postgres_changes":[change]]
+            let preferences = ["event": "*", "schema": "public", "table": "gigi_inbox_revisions",
+                               "filter": "member=eq." + owner.uuidString.lowercased()]
+            let config: [String: Any] = ["broadcast":["ack":false,"self":false],"presence":["key":""],"postgres_changes":[change, preferences]]
             try await send(topic, "phx_join", ["config":config,"access_token":bearer], "1")
             let heartbeat = Task {
                 do {
@@ -326,6 +329,9 @@ extension GigiBackend {
                 let kind = envelope?["event"] as? String
                 if kind == "postgres_changes" { await onChange() }
                 let payload = envelope?["payload"] as? [String: Any]
+                if kind == "phx_reply", envelope?["ref"] as? String == "1", payload?["status"] as? String == "ok" {
+                    await onChange()
+                }
                 if kind == "phx_close" || kind == "phx_error" || payload?["status"] as? String == "error" {
                     throw ServiceProblem("Messaging was interrupted. Gigi will reconnect.")
                 }

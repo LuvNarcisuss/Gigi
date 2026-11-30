@@ -2,76 +2,147 @@ import AVFAudio
 import AVFoundation
 import SwiftUI
 
-struct OutgoingMessage: Identifiable {
-    let id: String
-    let peer: String
-    let kind: String
-    let text: String
-    let file: URL?
-    var reference: String?
-    var sending = false
-}
-
 @MainActor
 final class CommunityOutbox: ObservableObject {
     static let shared = CommunityOutbox()
-    @Published private(set) var items: [OutgoingMessage] = []
+    @Published private var contents = ChatArchive.Contents()
+    @Published private var sending: Set<String> = []
     private var owner: String?
+    private var archive: ChatArchive?
+    private var generation = UUID()
+    private let archiveRoot: URL?
 
-    func activate(_ account: String?) {
-        guard owner != account else { return }
-        items.forEach { removeFile($0.file) }
-        items = []
-        owner = account
+    init(archiveRoot: URL? = nil) { self.archiveRoot = archiveRoot }
+
+    func activate(_ account: String?, store: GigiStore? = nil) {
+        if owner != account {
+            generation = UUID()
+            owner = account
+            archive = nil
+            sending = []
+            contents = ChatArchive.Contents()
+        }
+        guard let account, archive == nil else { return }
+        do {
+            let archive = try ChatArchive(owner: account, root: archiveRoot)
+            let saved = try archive.load()
+            archive.cleanAttachments(keeping: saved.messages)
+            self.archive = archive
+            contents = saved
+        } catch {
+            store?.fail("Your saved messages could not be opened. Unlock your iPhone and try again.")
+        }
     }
 
-    func enqueue(peer: String, kind: String, text: String, file: URL?, store: GigiStore) {
-        activate(store.userID)
-        guard owner != nil, store.requireAccount() else { removeFile(file); return }
-        let item = OutgoingMessage(id: UUID().uuidString.lowercased(), peer: peer, kind: kind, text: text, file: file)
-        items.append(item)
+    func draft(for peer: String, owner: String?) -> String {
+        guard owner != nil, self.owner == owner else { return "" }
+        return contents.drafts[peer] ?? ""
+    }
+
+    func pending(for peer: String, owner: String?) -> [OutgoingMessage] {
+        guard owner != nil, self.owner == owner else { return [] }
+        return contents.messages.filter { $0.peer == peer }
+    }
+
+    func localPeers(owner: String?) -> Set<String> {
+        guard owner != nil, self.owner == owner else { return [] }
+        return Set(contents.drafts.keys).union(contents.messages.map(\.peer))
+    }
+
+    func setDraft(_ text: String, peer: String, store: GigiStore) {
+        activate(store.userID, store: store)
+        guard let archive, draft(for: peer, owner: store.userID) != text else { return }
+        var next = contents
+        next.drafts[peer] = text.isEmpty ? nil : text
+        do { try commit(next, to: archive) }
+        catch { store.fail("Your message draft could not be saved. Try again.") }
+    }
+
+    @discardableResult
+    func enqueue(peer: String, kind: String, text: String, file: URL?, store: GigiStore) -> Bool {
+        guard store.requireAccount() else { return false }
+        activate(store.userID, store: store)
+        guard let archive, canSend(to: peer, store: store) else { return false }
+        let item = OutgoingMessage(id: UUID().uuidString.lowercased(), peer: peer, kind: kind, text: text)
+        var next = contents
+        next.messages.append(item)
+        if kind == "text" { next.drafts[peer] = nil }
+        do {
+            if let file { try archive.stage(file, for: item) }
+            try commit(next, to: archive)
+        } catch {
+            archive.cleanAttachments(keeping: contents.messages)
+            store.fail("Your outgoing message could not be saved. Try again.")
+            return false
+        }
         send(item.id, store: store)
+        return true
+    }
+
+    func attachment(for item: OutgoingMessage) -> URL? { archive?.attachment(for: item) }
+    func isSending(_ id: String) -> Bool { sending.contains(id) }
+
+    private func canSend(to peer: String, store: GigiStore) -> Bool {
+        owner != nil && store.userID == owner && peer != owner && !store.data.blocked.contains(peer)
+            && store.data.dancers.first(where: { $0.id == peer })?.canMessage == true
     }
 
     func send(_ id: String, store: GigiStore) {
-        guard let account = owner, store.userID == account, let index = items.firstIndex(where: { $0.id == id }),
-              !items[index].sending, !store.data.blocked.contains(items[index].peer) else { return }
-        items[index].sending = true
-        let draft = items[index]
+        guard let archive, let item = contents.messages.first(where: { $0.id == id }),
+              canSend(to: item.peer, store: store), sending.insert(id).inserted else { return }
+        let session = generation
         Task {
+            defer { if generation == session { sending.remove(id) } }
             do {
-                var fields = ["id": draft.id, "recipientID": draft.peer, "kind": draft.kind, "text": draft.text]
-                if let cached = draft.reference {
-                    fields["media"] = cached
-                } else if let file = draft.file {
-                    let reference = try await store.upload(file, kind: draft.kind)
-                    guard owner == account, store.userID == account else { return }
-                    if let index = items.firstIndex(where: { $0.id == id }) { items[index].reference = reference }
+                guard session == generation, canSend(to: item.peer, store: store) else { return }
+                var fields = ["id": id, "recipientID": item.peer, "kind": item.kind, "text": item.text]
+                if let reference = item.reference {
+                    fields["media"] = reference
+                } else if let file = archive.attachment(for: item) {
+                    let reference = try await store.upload(file, kind: item.kind)
+                    guard generation == session, owner == store.userID,
+                          let index = contents.messages.firstIndex(where: { $0.id == id }) else { return }
+                    var next = contents
+                    next.messages[index].reference = reference
+                    try commit(next, to: archive)
                     fields["media"] = reference
                 }
-                guard owner == account, store.userID == account else { return }
+                guard session == generation, canSend(to: item.peer, store: store) else { return }
                 try await store.mutate("message", fields)
-                if owner == account { discard(id) }
+                guard session == generation, owner == store.userID else { return }
+                try remove([id], from: archive)
             } catch {
-                guard owner == account, store.userID == account, let index = items.firstIndex(where: { $0.id == id }) else { return }
-                items[index].sending = false
+                guard session == generation, owner == store.userID,
+                      contents.messages.contains(where: { $0.id == id }) else { return }
                 store.present(error)
             }
         }
     }
 
-    func reconcile(_ messages: [DirectMessage]) {
-        let accepted = Set(messages.filter { $0.senderID == owner }.map(\.id))
-        for item in items where accepted.contains(item.id) { discard(item.id) }
+    func reconcile(_ messages: [DirectMessage], store: GigiStore) {
+        guard let archive, let owner, store.userID == owner else { return }
+        let accepted = Set(messages.lazy.filter { $0.senderID == owner }.map(\.id))
+        do { try remove(accepted, from: archive) }
+        catch { store.fail("Your sent messages could not be cleared from this iPhone. Try again.") }
     }
 
-    func discard(_ id: String) {
-        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
-        removeFile(items.remove(at: index).file)
+    func discard(_ id: String, store: GigiStore) {
+        guard !sending.contains(id), let archive, store.userID == owner else { return }
+        do { try remove([id], from: archive) }
+        catch { store.fail("Your outgoing message could not be discarded. Try again.") }
     }
 
-    private func removeFile(_ file: URL?) {
-        if let file { try? FileManager.default.removeItem(at: file) }
+    private func remove(_ ids: Set<String>, from archive: ChatArchive) throws {
+        guard contents.messages.contains(where: { ids.contains($0.id) }) else { return }
+        var next = contents
+        next.messages.removeAll { ids.contains($0.id) }
+        try commit(next, to: archive)
+        archive.cleanAttachments(keeping: next.messages)
+    }
+
+    private func commit(_ next: ChatArchive.Contents, to archive: ChatArchive) throws {
+        try archive.save(next)
+        contents = next
     }
 }
 

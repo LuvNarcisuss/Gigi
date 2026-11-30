@@ -57,7 +57,9 @@ final class GigiPurchases: NSObject, ObservableObject {
     @Published private(set) var preparing = false
     @Published private(set) var pending = false
     @Published private(set) var deferred = false
-    @Published private(set) var testBalance: Int?
+    #if DEBUG && targetEnvironment(simulator)
+    @Published private var simulatorCredits: Int?
+    #endif
     @Published private(set) var isLocalSession: Bool = {
         #if DEBUG && targetEnvironment(simulator)
         return SimulatorCoinWallet.enabled
@@ -73,15 +75,28 @@ final class GigiPurchases: NSObject, ObservableObject {
         return owner
     }
 
-    private func loadTestBalance() {
-        testBalance = nil
+    func displayedBalance(in store: GigiStore) -> Decimal? {
+        guard store.loadedSnapshot, let owner = store.userID, owner == account else { return nil }
+        let balance = Decimal(store.data.balance)
         #if DEBUG && targetEnvironment(simulator)
-        if isLocalSession, let account {
-            do { testBalance = try SimulatorCoinWallet.balance(SimulatorCoinWallet.entries(for: account)) }
-            catch { store?.fail("Your test wallet could not be read. Open Wallet to retry.") }
-        }
+        guard let simulatorCredits else { return nil }
+        return balance + Decimal(simulatorCredits)
+        #else
+        return balance
         #endif
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    private func loadSimulatorCredits() {
+        guard let account else { simulatorCredits = nil; return }
+        do {
+            simulatorCredits = try SimulatorCoinWallet.balance(SimulatorCoinWallet.entries(for: account))
+        } catch {
+            simulatorCredits = nil
+            store?.fail("Your wallet could not be read. Open Wallet to retry.")
+        }
+    }
+    #endif
 
     private weak var store: GigiStore?
     private var account: String?
@@ -111,7 +126,9 @@ final class GigiPurchases: NSObject, ObservableObject {
             cancelPreparation()
             reportedIssues = []
         }
-        loadTestBalance()
+        #if DEBUG && targetEnvironment(simulator)
+        loadSimulatorCredits()
+        #endif
         if !observing {
             observing = true
             queue.add(self)
@@ -150,7 +167,6 @@ final class GigiPurchases: NSObject, ObservableObject {
         let local = app.environment == .xcode
         if local != isLocalSession {
             isLocalSession = local
-            loadTestBalance()
             retryTransactions()
         }
     }
@@ -265,7 +281,7 @@ final class GigiPurchases: NSObject, ObservableObject {
                 let id = String(signed.id)
                 do {
                     let added = try SimulatorCoinWallet.recover(signed, owner: owner, pack: pack)
-                    loadTestBalance()
+                    loadSimulatorCredits()
                     if let original = queue.transactions.first(where: {
                         $0.transactionState == .purchased && $0.transactionIdentifier == id &&
                             $0.payment.productIdentifier == pack.productID
@@ -347,7 +363,7 @@ final class GigiPurchases: NSObject, ObservableObject {
         #if DEBUG && targetEnvironment(simulator)
         if isLocalSession {
             let added = try SimulatorCoinWallet.credit(pack, owner: owner, transaction: id)
-            if account == owner, isLocalSession { loadTestBalance() }
+            if account == owner { loadSimulatorCredits() }
             return added
         }
         #endif

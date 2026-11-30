@@ -32,10 +32,8 @@ private struct ClipSurface: UIViewRepresentable {
     let player: AVPlayer
     func makeUIView(context: Context) -> ClipCanvas {
         let view = ClipCanvas()
-        view.backgroundColor = .clear
-        view.isOpaque = false
-        view.videoLayer.backgroundColor = UIColor.clear.cgColor
-        view.videoLayer.videoGravity = .resizeAspectFill
+        view.backgroundColor = .black
+        view.videoLayer.videoGravity = .resizeAspect
         view.videoLayer.player = player
         return view
     }
@@ -51,6 +49,7 @@ private final class DancePlayback: ObservableObject {
     @Published var duration = 0.0
     @Published var playing = false
     @Published var ready = false
+    @Published private(set) var hasAudio = false
     @Published var speed: Float = 1
     @Published var muted = false
     @Published var loopStart: Double?
@@ -59,6 +58,7 @@ private final class DancePlayback: ObservableObject {
     private var endObserver: NSObjectProtocol?
     private var statusObserver: NSKeyValueObservation?
     private var stallObserver: NSObjectProtocol?
+    private var audioInspection: Task<Void, Never>?
     private var lastPosition: Double?
     private var lastTick = ProcessInfo.processInfo.systemUptime
     private var watched = 0.0
@@ -81,6 +81,11 @@ private final class DancePlayback: ObservableObject {
         item.audioTimePitchAlgorithm = .spectral
         player.replaceCurrentItem(with: item)
         player.isMuted = muted
+        audioInspection = Task { [weak self] in
+            let tracks = try? await item.asset.loadTracks(withMediaType: .audio)
+            guard !Task.isCancelled, let self, self.player.currentItem === item else { return }
+            self.hasAudio = tracks?.isEmpty == false
+        }
         statusObserver = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             Task { @MainActor in
                 guard let self, self.player.currentItem === item else { return }
@@ -204,12 +209,15 @@ private final class DancePlayback: ObservableObject {
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         if let stallObserver { NotificationCenter.default.removeObserver(stallObserver) }
         statusObserver?.invalidate()
+        audioInspection?.cancel()
+        audioInspection = nil
         statusObserver = nil
         clock = nil
         endObserver = nil
         stallObserver = nil
         player.replaceCurrentItem(with: nil)
         ready = false
+        hasAudio = false
         duration = 0
         position = 0
         watched = 0
@@ -233,13 +241,19 @@ struct PlayerScreen: View {
     @SceneStorage("gigiClipsPopular") private var popular = false
     @State private var order: [String]?
     @State private var muted = false
+    @State private var refreshing = false
     let id: String
 
-    private var initialOrder: [String] {
-        let feed = app.ordered(app.data.clips(popular: popular), list: "clips-\(popular)", id: \.id).map(\.id)
-        if feed.contains(id) { return feed }
+    private func playlist(keeping currentID: String) -> [String] {
+        let clips = app.data.clips(popular: popular)
+        let feed = (popular ? clips : app.ordered(clips, list: "clips-false", id: \.id)).map(\.id)
+        if feed.contains(currentID) { return feed }
         let all = app.data.clips(popular: false).map(\.id)
-        return all.contains(id) ? all : [id]
+        if all.contains(currentID) { return all }
+        if app.data.works.contains(where: { $0.id == currentID && $0.authorID == app.userID }) {
+            return [currentID]
+        }
+        return feed
     }
 
     var body: some View {
@@ -248,16 +262,28 @@ struct PlayerScreen: View {
             ($0.status == "approved" || $0.authorID == app.userID)
         }
         let byID = Dictionary(available.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let ids = order ?? initialOrder
+        let ids = order ?? playlist(keeping: id)
         let works = ids.compactMap { byID[$0] }
         ClipPager(works: works, initialID: id, close: closePlayer) { work, active, insets, advance in
             ClipPlayerPage(work: work, active: active, insets: insets, canAdvance: works.count > 1,
-                           muted: $muted, advance: advance, closePlayer: closePlayer)
+                           muted: $muted, advance: advance, closePlayer: closePlayer,
+                           refreshing: refreshing, refreshClips: { refresh(keeping: work.id) })
                 .environment(\.artworkAlertsEnabled, active)
         }
         .background { Color.black.ignoresSafeArea() }
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { if order == nil { order = ids } }
+    }
+
+    private func refresh(keeping currentID: String) {
+        guard let owner = app.userID, !refreshing else { return }
+        refreshing = true
+        Task {
+            defer { refreshing = false }
+            if await app.refresh(reorderLists: true), app.userID == owner {
+                order = playlist(keeping: currentID)
+            }
+        }
     }
 
     private func closePlayer() {
@@ -282,6 +308,8 @@ private struct ClipPlayerPage: View {
     @Binding var muted: Bool
     let advance: (Int) -> Void
     let closePlayer: () -> Void
+    let refreshing: Bool
+    let refreshClips: () -> Void
     @State private var selected = false
     @State private var deferredError: Error?
     @State private var panel: ClipPanel?
@@ -303,7 +331,7 @@ private struct ClipPlayerPage: View {
     var body: some View {
         ZStack {
             Color.black
-            Artwork(work.cover)
+            Artwork(work.cover, fit: .fit)
                 .allowsHitTesting(false).accessibilityHidden(true)
             ClipSurface(player: model.player)
                 .allowsHitTesting(false).accessibilityHidden(true)
@@ -412,7 +440,9 @@ private struct ClipPlayerPage: View {
                 }
                 Button("Previous Clip") { advance(-1) }.disabled(!canAdvance)
                 Button("Next Clip") { advance(1) }.disabled(!canAdvance)
+                Button("Refresh Clips", action: refreshClips).disabled(refreshing)
                 Button("View Details") { app.open(.work(work.id)) }
+                WorkShareLink(work: work)
             } label: { Image(systemName: "ellipsis.circle.fill").frame(width: 44, height: 44) }.accessibilityLabel("Clip options")
             Button(action: closePlayer) {
                 Image(systemName: "xmark")
@@ -452,9 +482,11 @@ private struct ClipPlayerPage: View {
                     scrubbing = editing
                 }).tint(Palette.mint).accessibilityLabel("Playback position")
                 Text(clipTime(model.duration)).font(.caption.monospacedDigit())
-                Button { muted.toggle(); fadeKey += 1 } label: {
-                    Image(systemName: model.muted ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 44, height: 44)
-                }.accessibilityLabel(model.muted ? "Unmute" : "Mute")
+                if model.hasAudio {
+                    Button { muted.toggle(); fadeKey += 1 } label: {
+                        Image(systemName: model.muted ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 44, height: 44)
+                    }.accessibilityLabel(model.muted ? "Unmute" : "Mute")
+                }
             }
             HStack(spacing: 10) {
                 Menu {
@@ -494,8 +526,10 @@ private struct ClipPlayerPage: View {
             HStack {
                 Button("View Profile") { pendingRoute = .creator(work.authorID); panel = nil }
                 if work.authorID != app.userID {
-                    Spacer()
-                    Button("Message") { pendingRoute = .chat(work.authorID); panel = nil }
+                    if dancer?.canMessage == true {
+                        Spacer()
+                        Button("Message") { pendingRoute = .chat(work.authorID); panel = nil }
+                    }
                     Spacer()
                     Button(app.data.following.contains(work.authorID) ? "Following" : "Follow") {
                         app.perform("follow", ["id": work.authorID, "enabled": String(!app.data.following.contains(work.authorID))])

@@ -49,7 +49,8 @@ final class GigiStore: ObservableObject {
             while let route = path.last {
                 let visible: Bool
                 switch route {
-                case let .chat(id), let .creator(id): visible = snapshot.dancer(id) != nil
+                case let .chat(id): visible = snapshot.dancer(id)?.canMessage == true
+                case let .creator(id): visible = snapshot.dancer(id) != nil
                 case let .work(id), let .player(id): visible = snapshot.works.contains { $0.id == id }
                 default: visible = true
                 }
@@ -84,6 +85,7 @@ final class GigiStore: ObservableObject {
         started = true
         do { userID = try await backend.restore() }
         catch { present(error) }
+        CheckInReminder.shared.setAccount(userID)
         restored = true
     }
 
@@ -96,7 +98,13 @@ final class GigiStore: ObservableObject {
             await refresh()
         }
     }
-    func open(_ route: Route) { paths[selectedTab].append(route) }
+    func open(_ route: Route) {
+        if case .chat(let peer) = route, peer == userID || data.dancer(peer)?.canMessage != true {
+            fail("Messaging is unavailable for this dancer.")
+            return
+        }
+        paths[selectedTab].append(route)
+    }
 
     func verifyChatPreview(peer: String, owner: String) async throws {
         let generation = sessionID
@@ -104,7 +112,7 @@ final class GigiStore: ObservableObject {
         try await synchronize { try await self.backend.snapshot() }
         try Task.checkCancellation()
         guard generation == sessionID else { throw CancellationError() }
-        guard peer != owner, data.dancer(peer) != nil else {
+        guard peer != owner, data.dancer(peer)?.canMessage == true else {
             throw ServiceProblem("This conversation is unavailable.")
         }
     }
@@ -149,12 +157,17 @@ final class GigiStore: ObservableObject {
             do {
                 try await backend.deleteAccount()
                 reset(to: nil)
-                try MediaDraftLibrary.removeAll(for: account)
-                notice("Account deleted", "Your account has been removed.")
+                let draftCleanup = Result { try MediaDraftLibrary.removeAll(for: account) }
+                let chatCleanup = Result { try ChatArchive.removeAll(for: account) }
+                switch (draftCleanup, chatCleanup) {
+                case (.success, .success): notice("Account deleted", "Your account has been removed.")
+                default: notice("Account deleted", "Your account has been removed. Some local drafts could not be erased from this iPhone.")
+                }
             } catch { present(error) }
         }
     }
     private func reset(to id: String?) {
+        CheckInReminder.shared.setAccount(id)
         listener?.cancel()
         listener = nil
         tail?.cancel()
@@ -190,14 +203,19 @@ final class GigiStore: ObservableObject {
         tail = Task { _ = try? await task.value }
         try await task.value
     }
-    func refresh(reorderLists: Bool = false) async {
-        guard userID != nil else { return }
+    @discardableResult func refresh(reorderLists: Bool = false) async -> Bool {
+        guard userID != nil else { return false }
         let tab = selectedTab
         do {
             try await synchronize({ try await self.backend.snapshot() }) { _ in
                 if reorderLists { self.safetyOrders[tab].refresh() }
             }
-        } catch { if !loadedSnapshot { initialLoadFailed = true }; present(error) }
+            return true
+        } catch {
+            if !loadedSnapshot { initialLoadFailed = true }
+            present(error)
+            return false
+        }
     }
     private func refreshInBackground() async {
         guard userID != nil else { return }
@@ -211,14 +229,17 @@ final class GigiStore: ObservableObject {
     func setActive(_ active: Bool) {
         listener?.cancel()
         listener = nil
-        guard active, userID != nil else { return }
+        guard active, let member = userID else { return }
         let generation = sessionID
         listener = Task {
             var delay = 2
             while !Task.isCancelled, generation == sessionID {
                 await refreshInBackground()
                 do {
-                    try await backend.observeMessages { [weak self] in await self?.refreshInBackground() }
+                    try await backend.observeMessages(member: member) { [weak self] in
+                        guard let self, await self.sessionID == generation else { return }
+                        await self.refreshInBackground()
+                    }
                 } catch {
                     if Task.isCancelled { return }
                     if error is SessionExpired { present(error); return }

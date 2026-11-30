@@ -1,0 +1,14 @@
+PASS 65-second input trims to 60 seconds
+PASS Imported file and extracted cover exist
+PASS Import preserves the original and caption and requests media consent
+PASS Video draft survives reload
+Exported duration: 5.0
+PASS Export creates a five-second movie
+PASS Photo replaces only the draft copy
+PASS Challenge rejects photo
+PASS Unreadable replacement removes temporary input and preserves the photo
+PASS Export rejects duration over 60 seconds
+PASS The actual elapsed deadline closes the challenge entry point
+OBSERVED: Starting a regular post recovers the challenge draft: false
+OBSERVED: Opening its original activity manually recovers the saved challenge draft: true
+OBSERVED: Removing the activity before leaving makes the draft visible in regular posts: false

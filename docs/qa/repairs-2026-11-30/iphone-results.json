@@ -1,0 +1,76 @@
+{
+  "date": "2026-11-30",
+  "device": "Gigi QA (iPhone 17 Pro)",
+  "system": "iOS 26.3.1",
+  "xcode": "26.3",
+  "scope": "Final result for each repair scenario in this retest; separate test scopes may share a case method.",
+  "passedScenarios": 11,
+  "scenarios": [
+    {
+      "scenario": "Home handle search and publisher profile",
+      "testCase": "GigiJourneyTests/testStudioPublisherProfile",
+      "result": "passed",
+      "durationSeconds": 87.365
+    },
+    {
+      "scenario": "Signed-out password recovery validation",
+      "testCase": "GigiJourneyTests/testRecoveryValidationKeepsMemberSignedOut",
+      "result": "passed",
+      "durationSeconds": 26.407
+    },
+    {
+      "scenario": "Challenge entry and targeted comment reply controls",
+      "testCase": "GigiJourneyTests/testLiveChallengeAndCommentReplyControls",
+      "result": "passed",
+      "durationSeconds": 78.459
+    },
+    {
+      "scenario": "Practice video framing, refresh and work links",
+      "testCase": "GigiJourneyTests/testPracticeFramingAndWorkLinks",
+      "result": "passed",
+      "durationSeconds": 99.611
+    },
+    {
+      "scenario": "Received landscape photo",
+      "testCase": "GigiCommunityJourneyTests/testTwoMemberCommunityJourney",
+      "result": "passed",
+      "durationSeconds": 140.821
+    },
+    {
+      "scenario": "Welcome card and first friend",
+      "testCase": "GigiCommunityJourneyTests/testTwoMemberCommunityJourney",
+      "result": "passed",
+      "durationSeconds": 194.228
+    },
+    {
+      "scenario": "Two-member community journey and unsent draft on returning to chat",
+      "testCase": "GigiCommunityJourneyTests/testTwoMemberCommunityJourney",
+      "result": "passed",
+      "durationSeconds": 214.338
+    },
+    {
+      "scenario": "Unsent message recovery after an interrupted send",
+      "testCase": "GigiCommunityJourneyTests/testFailedOutgoingTextCanBeRetriedAfterRestart",
+      "result": "passed",
+      "durationSeconds": 137.103
+    },
+    {
+      "scenario": "Legacy drafts after an expired challenge and relaunch",
+      "testCase": "GigiJourneyTests/testExistingChallengeDraftPicker",
+      "result": "passed",
+      "durationSeconds": 141.197
+    },
+    {
+      "scenario": "Cancel a local StoreKit purchase in the app and in the native sheet",
+      "testCase": "GigiPurchaseTests/testCatalogAndCancellation",
+      "result": "passed",
+      "durationSeconds": 121.514
+    },
+    {
+      "scenario": "Daily reminder scheduling, cancellation and isolation",
+      "testCase": "ReminderSystemTests/testSettingsSchedulesCancelsAndIsolatesSystemRequests",
+      "result": "passed",
+      "durationSeconds": 35.91
+    }
+  ]
+}

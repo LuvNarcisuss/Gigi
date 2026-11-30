@@ -1,0 +1,18 @@
+PASS Regular composer offers each old regular, expired and detached draft and excludes revision or other owner
+PASS Original bytes, cover, consent, trim and upload references retained for Removed challenge
+PASS Original bytes, cover, consent, trim and upload references retained for Expired entry
+PASS Original bytes, cover, consent, trim and upload references retained for Regular
+PASS Reentering a detached challenge starts a separate challenge slot
+PASS Same challenge recovers its current entry after reopening
+PASS Turning an expired entry into a regular post survives restart
+PASS Removing the challenge does not overwrite a separate regular post
+PASS Clearing one submitted draft leaves every other editable draft intact
+PASS Other member remains isolated
+PASS Signed-out draft access is unavailable
+PASS Share link round-trip preserves the canonical work UUID
+PASS Malformed or unrelated share URLs rejected
+PASS A real AAC track enables mute controls
+PASS An audible clip mutes
+PASS Silent Footwork Exchange loaded at the original frame
+PASS Silent content has no enabled mute or unmute action after switching tracks
+PASS Playback teardown drops media and audio state

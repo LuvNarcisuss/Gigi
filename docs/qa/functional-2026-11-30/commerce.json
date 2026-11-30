@@ -1,0 +1,182 @@
+{
+  "date": "2026-11-30",
+  "databaseProject": "Gigi",
+  "databaseRef": "kupmpskbsydgdgadjhvv",
+  "role": "Authenticated public RPCs for member operations; service_role for the isolated moderation decisions.",
+  "scope": "New disposable fixtures inside explicit rolled-back transactions. Existing members' historical balances were read in aggregate. No current gift send or backpack journey.",
+  "hostedWalletReconciliation": {
+    "catalog": [
+      [
+        "pkoxfkpwpdwmewto",
+        400,
+        0.99
+      ],
+      [
+        "marjiruftnyebzep",
+        800,
+        1.99
+      ],
+      [
+        "jvbdhwgpvkpslqeu",
+        2450,
+        4.99
+      ],
+      [
+        "mosozmifsfygwmsj",
+        5150,
+        9.99
+      ],
+      [
+        "tdrdhpxvysujqahm",
+        10800,
+        19.99
+      ],
+      [
+        "ngqiuzxzktxintcb",
+        16900,
+        29.99
+      ],
+      [
+        "nwxmhzftqwfvadcl",
+        29400,
+        49.99
+      ],
+      [
+        "eyzalagecinciupn",
+        42900,
+        69.99
+      ],
+      [
+        "wezgplojdsddmttc",
+        63700,
+        99.99
+      ]
+    ],
+    "wallets_checked": 12,
+    "negative_balances": 0,
+    "balances_differing_from_recorded_activity": 0,
+    "differing_claim_counts": 0,
+    "differing_unlock_flags": 0,
+    "repeated_unlock_charges": 0,
+    "active_challenge_count": 0,
+    "latest_challenge_deadline": "2026-11-30 00:00:00+00"
+  },
+  "checkInAndPublishing": {
+    "assertions": [
+      "Opening balance zero; unfunded first post creates no work, unlock or charge.",
+      "Successive UTC reward slots gave 10,20,30,40,50,60,70,80,10 Coins. Each request was immediately repeated and settled once. Gaps were modeled by shifting only this fixture's last claim; the server clock was unchanged.",
+      "After total rewards of 370, submitting to an expired challenge preserved 370 and created no work.",
+      "Repeated regular video submission created one pending post and one account-wide fee of 10, leaving 360.",
+      "The author saw the rejection reason, edited and resubmitted the same ID. No second fee; approval showed the corrected work to a second member, who never saw the pending or rejected work.",
+      "Subsequent photo used the unlocked account. Removing an approved video removed it from the other member's snapshot.",
+      "A seeded historical, pre-retirement gift debit remained readable in account wallet activity and its receipt appeared on the recipient's work. The test did not perform a gift send."
+    ],
+    "mediaScope": "Only temporary Storage metadata fixtures were used here; recording, byte upload, camera, and playback are separate checks.",
+    "databaseOutput": {
+      "result": "All check-in and publishing assertions passed",
+      "remaining_users": 0,
+      "remaining_historical_work": 0,
+      "remaining_historical_debit": 0,
+      "remaining_media_metadata": 0,
+      "remaining_works": 0,
+      "remaining_challenges": 0,
+      "remaining_ledger_rows": 0
+    },
+    "file": "checkin-publishing.sql"
+  },
+  "identityAndSocial": {
+    "assertions": [
+      "Confirmed password member had no provisioned profile/wallet before first consent.",
+      "First consent created one profile and one zero-balance wallet; two additional accepts after a +10 reward preserved the original consent time, wallet and balance.",
+      "Repeating the like, save and view RPCs yielded one of each. Undoing the like and save removed both private entries and restored the corresponding counts to zero.",
+      "A comment replayed with the same identifier appeared once, was visible to the creator, and was removed by its author."
+    ],
+    "scope": "Transaction-local auth row with a generated unknown password. This proves the consent/initialization RPC and database state; native credential entry and remote password authentication are separate.",
+    "databaseOutput": {
+      "result": "First member consent, wallet continuity, reaction, save, daily view, comment replay and removal passed",
+      "remaining_users": 0,
+      "remaining_wallets": 0,
+      "remaining_works": 0,
+      "remaining_comments": 0,
+      "remaining_reactions": 0,
+      "remaining_views": 0,
+      "remaining_ledger_rows": 0
+    },
+    "file": "consent-social.sql"
+  },
+  "storeKitClientState": {
+    "result": "Passed current client-state callback and checkout-selection logic with controlled input doubles on macOS.",
+    "cases": [
+      "Partial catalog retained two real configured IDs from nine, returned offers actionable, missing offers disabled.",
+      "Empty catalog disabled checkout and full reload restored it.",
+      "Deferred callback disabled checkout, marked approval pending, and did not finish or request delivery.",
+      "Subsequent failed callback presented a failure, did not request credit and finished once; actual callback-path simulation of removal restored checkout.",
+      "User cancellation presented unchanged-balance notice and never requested delivery."
+    ],
+    "scope": "No StoreKit provider, real parent decision, Xcode payment sheet, simulator or Apple account. A provider-coded failure was injected after the deferred state.",
+    "file": "client-state-results.txt"
+  },
+  "nativePaymentPreparation": {
+    "fixture": "Configuration/GigiCoins.storekit",
+    "plans": "Current original Gigi native app, 9 localized prices and explicit native Xcode title/price/product verification before confirmation. Each pack checks the local increase and retained hosted balance. Restart and activity assert all nine entries.",
+    "status": "Source and controls inspected; standalone UI test typechecked against the simulator SDK, without running a simulator in this subtask. Actual native results are owned by the coordinating runner.",
+    "files": [
+      "GigiCurrentWalletTests.swift",
+      "run-nine.py"
+    ]
+  },
+  "simulatorLedgerPersistence": {
+    "execution": "Current persistence implementation extracted from SimulatorCoinWallet.swift and run on macOS with a new temporary storage directory. No Apple transactions or receipts.",
+    "passed": [
+      "24 concurrent replays left one +400 credit",
+      "Same ID with an 800-Coin product rejected and bytes preserved",
+      "Two wallet files isolated",
+      "Invalid JSON refused and retained",
+      "OS denied an atomic write; restored access permitted one +800 retry",
+      "Deduplication survived the visible history limit",
+      "Nonpositive and overflowing sums rejected"
+    ],
+    "confirmedFinding": "An existing parseable file containing two duplicate transaction IDs was summed twice: two identical +400 rows gave a balance of 800. Normal in-process callback replay did not create this state. This is confined to the local simulator wallet.",
+    "file": "ledger-results.txt"
+  },
+  "activeChallenge": {
+    "scope": "Temporary active challenge inside an explicit rolled-back transaction. The regular project had no active challenge at the time of the separate read-only query.",
+    "assertions": [
+      "Member saw the active schedule.",
+      "A +10 check-in supplied the one-time publishing fee. Retrying the same video attached one pending work to its challenge.",
+      "A second member could not see the pending entry. After the review role approved it, the same work ID, creator ID, challenge ID, media kind and approved status appeared in the member snapshot."
+    ],
+    "databaseOutput": {
+      "result": "Active challenge, duplicate submission, review and public challenge association passed with a temporary schedule",
+      "remaining_users": 0,
+      "remaining_works": 0,
+      "remaining_challenges": 0,
+      "remaining_media_metadata": 0,
+      "remaining_ledger_rows": 0
+    },
+    "file": "active-challenge.sql"
+  },
+  "reportAndBlock": {
+    "scope": "Two unique temporary confirmed identities. Only fixture activity was modified. Both sequences were completed with the authenticated public RPC, then rolled back.",
+    "assertions": [
+      "Reporting a saved work hid it from visible works and Saved.",
+      "Blocking the author kept the work hidden; the author retained visibility of their own work.",
+      "Unblocking first left the report in effect. Withdrawing the report next restored the same approved work and its saved membership.",
+      "Withdrawing first left the block in effect. Unblocking next restored the same approved work and its saved membership.",
+      "The two complete cycles produced exactly eight operator audit records before rollback."
+    ],
+    "databaseOutput": {
+      "fixture_auth_users": 0,
+      "fixture_profiles": 0,
+      "fixture_wallets": 0,
+      "fixture_works": 0,
+      "fixture_comments": 0,
+      "fixture_reactions": 0,
+      "fixture_ledger": 0,
+      "fixture_reports": 0,
+      "fixture_blocks": 0,
+      "fixture_audit_rows": 0
+    },
+    "file": "report-block.sql"
+  }
+}

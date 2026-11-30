@@ -1,0 +1,31 @@
+{
+  "date": "2026-11-30",
+  "environment": "Two distinct sessions of the same ordinary test account and one ordinary QA peer. macOS Foundation URLSessionWebSocketTask with the current GigiBackend.observeMessages wire protocol.",
+  "simulator_used": false,
+  "windows": {
+    "pin": {
+      "seconds": 15.0,
+      "postgres_change_events": 0,
+      "connection_errors": 0
+    },
+    "manual_unread": {
+      "seconds": 15.0,
+      "postgres_change_events": 0,
+      "connection_errors": 0
+    }
+  },
+  "checks": {
+    "Client sessions were independently signed in for the same verified QA member": true,
+    "Subscriber received first positive-control QA message INSERT": true,
+    "Subscriber also received its read-receipt UPDATE": true,
+    "Observer initially cached a read thread without pin or unread reminder": true,
+    "An explicit observer snapshot already showed the actor pin": true,
+    "No preference invalidation after pin in the 15-second observation": true,
+    "An explicit observer snapshot already showed the actor manual unread marker": true,
+    "No preference invalidation after manual unread in the 15-second observation": true,
+    "The same subscriber received the final positive-control QA message INSERT": true,
+    "Refreshing after the final message surfaced both preferences and the new message": true,
+    "Temporary account 1 removed and password login rejected": true,
+    "Temporary account 2 removed and password login rejected": true
+  }
+}

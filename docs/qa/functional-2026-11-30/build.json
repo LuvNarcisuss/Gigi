@@ -1,0 +1,8 @@
+{
+  "device": "Gigi QA",
+  "productFiles": 271,
+  "fingerprintAlgorithm": "SHA-256 over sorted relative paths, NUL, lowercase file SHA-256 and newline",
+  "sha256": "cef66351171d4ec5421c401998fcb364f218b705fc2b7afef049bb9e646d5371",
+  "baseCommit": "cc61636fad2d3571cdb69477d255ccd27a7eea75",
+  "includedUncommittedChanges": true
+}

@@ -15,6 +15,17 @@ private struct GigiEntryFlow: View {
     private enum EntryStage: Equatable { case welcome, account, community }
     @State private var stage = EntryStage.welcome
     @Environment(\.scenePhase) private var phase
+    @State private var sharedWork: String?
+
+    private struct SharedDestination: Equatable {
+        let id: String
+        let viewer: String
+    }
+
+    private var sharedDestination: SharedDestination? {
+        guard communityActive, let sharedWork, let viewer = app.userID else { return nil }
+        return SharedDestination(id: sharedWork, viewer: viewer)
+    }
 
     var body: some View {
         entryPage
@@ -22,12 +33,34 @@ private struct GigiEntryFlow: View {
             .background { Color.black.ignoresSafeArea(.container) }
             .task { await app.restore() }
             .task(id: app.userID) {
-                CommunityOutbox.shared.activate(app.userID)
+                CommunityOutbox.shared.activate(app.userID, store: app)
                 GigiPurchases.shared.start(store: app)
             }
             .onChange(of: communityActive) { _, active in app.setActive(active) }
+            .onOpenURL { url in
+                guard url.scheme?.lowercased() == "gigi" else { return }
+                sharedWork = SharedWorkURL.workID(in: url)
+                if sharedWork == nil { app.fail("This work link is invalid.") }
+            }
+            .task(id: sharedDestination) {
+                guard let destination = sharedDestination else { return }
+                let refreshed = await app.refresh()
+                guard !Task.isCancelled, destination == sharedDestination else { return }
+                sharedWork = nil
+                guard refreshed else { return }
+                guard app.data.works.contains(where: {
+                    $0.id == destination.id && $0.status == "approved" && !app.data.blocked.contains($0.authorID)
+                }) else {
+                    app.fail("This work is unavailable.")
+                    return
+                }
+                if app.paths[app.selectedTab].last != .work(destination.id) {
+                    app.open(.work(destination.id))
+                }
+            }
             .onChange(of: app.userID) { previous, current in
                 if previous != nil && current == nil && stage == .community {
+                    sharedWork = nil
                     stage = .account
                 }
             }
