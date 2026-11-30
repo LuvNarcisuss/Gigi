@@ -15,6 +15,61 @@ final class GigiStore: ObservableObject {
     @Published var selectedTab = 0
     @Published var paths = Array(repeating: [Route](), count: 4)
     @Published private(set) var restored = false
+    private var safetyOrders = Array(repeating: SafetyListOrder(), count: 4)
+    private var safetyReceipts: [Int: [SafetyAction]] = [:]
+
+    func ordered<T>(_ rows: [T], list: String, tab: Int? = nil, id: KeyPath<T, String>) -> [T] {
+        safetyOrders[tab ?? selectedTab].rows(rows, key: list, id: id)
+    }
+
+    func moderate(_ action: SafetyAction) async throws {
+        let tab = selectedTab
+        let origin = paths[tab]
+        let session = sessionID
+        let key = action.operation + "/" + (action.fields["id"] ?? "")
+        guard activeActions.insert(key).inserted else { return }
+        defer { if sessionID == session { activeActions.remove(key) } }
+        let form = modals.presentedForm
+        try await synchronize({
+            let snapshot = try await self.backend.action(action.operation, fields: action.fields)
+            guard self.sessionID == session else { throw CancellationError() }
+            if self.selectedTab == tab && self.paths[tab] == origin {
+                await self.modals.closeSafetyForm(form)
+            }
+            return snapshot
+        }) { snapshot in
+            self.safetyOrders[tab].refresh()
+            var path = self.paths[tab]
+            if path == origin {
+                switch action {
+                case .block: path.removeAll()
+                case .report: if !path.isEmpty { path.removeLast() }
+                }
+            }
+            while let route = path.last {
+                let visible: Bool
+                switch route {
+                case let .chat(id), let .creator(id): visible = snapshot.dancer(id) != nil
+                case let .work(id), let .player(id): visible = snapshot.works.contains { $0.id == id }
+                default: visible = true
+                }
+                if visible { break }
+                path.removeLast()
+            }
+            self.safetyReceipts[tab, default: []].append(action)
+            self.paths[tab] = path
+        }
+    }
+
+    func showSafetyReceipt(tab: Int, route: Route?) {
+        guard selectedTab == tab, paths[tab].last == route,
+              let actions = safetyReceipts.removeValue(forKey: tab) else { return }
+        for action in actions {
+            let receipt = action.receipt
+            modals.show(receipt.title, receipt.message, afterNavigation: true)
+        }
+    }
+
     private let backend = GigiBackend()
     private let modals = ModalCenter()
     private var listener: Task<Void, Never>?
@@ -30,7 +85,6 @@ final class GigiStore: ObservableObject {
         do { userID = try await backend.restore() }
         catch { present(error) }
         restored = true
-        if userID != nil { await refresh() }
     }
 
     func authenticate(email: String, password: String, registration: Bool) async throws {
@@ -43,6 +97,17 @@ final class GigiStore: ObservableObject {
         }
     }
     func open(_ route: Route) { paths[selectedTab].append(route) }
+
+    func verifyChatPreview(peer: String, owner: String) async throws {
+        let generation = sessionID
+        guard userID == owner else { throw CancellationError() }
+        try await synchronize { try await self.backend.snapshot() }
+        try Task.checkCancellation()
+        guard generation == sessionID else { throw CancellationError() }
+        guard peer != owner, data.dancer(peer) != nil else {
+            throw ServiceProblem("This conversation is unavailable.")
+        }
+    }
 
     @discardableResult func requireAccount() -> Bool {
         if userID != nil { return true }
@@ -96,6 +161,8 @@ final class GigiStore: ObservableObject {
         tail = nil
         sessionID = UUID()
         activeActions.removeAll()
+        safetyOrders = Array(repeating: SafetyListOrder(), count: 4)
+        safetyReceipts.removeAll()
         backgroundIssue = nil
         paths = Array(repeating: [], count: 4)
         selectedTab = 0
@@ -106,7 +173,7 @@ final class GigiStore: ObservableObject {
     }
 
     // Serialize snapshot reads and writes so a slower, older response cannot undo a later change.
-    private func synchronize(_ operation: @escaping () async throws -> CommunitySnapshot) async throws {
+    private func synchronize(_ operation: @escaping () async throws -> CommunitySnapshot, accepted: ((CommunitySnapshot) -> Void)? = nil) async throws {
         let previous = tail
         let generation = sessionID
         let task = Task { @MainActor in
@@ -114,6 +181,7 @@ final class GigiStore: ObservableObject {
             guard generation == sessionID, userID != nil else { throw CancellationError() }
             let result = try await operation()
             guard generation == sessionID else { throw CancellationError() }
+            accepted?(result)
             data = result
             loadedSnapshot = true
             initialLoadFailed = false
@@ -122,10 +190,14 @@ final class GigiStore: ObservableObject {
         tail = Task { _ = try? await task.value }
         try await task.value
     }
-    func refresh() async {
+    func refresh(reorderLists: Bool = false) async {
         guard userID != nil else { return }
-        do { try await synchronize { try await self.backend.snapshot() } }
-        catch { if !loadedSnapshot { initialLoadFailed = true }; present(error) }
+        let tab = selectedTab
+        do {
+            try await synchronize({ try await self.backend.snapshot() }) { _ in
+                if reorderLists { self.safetyOrders[tab].refresh() }
+            }
+        } catch { if !loadedSnapshot { initialLoadFailed = true }; present(error) }
     }
     private func refreshInBackground() async {
         guard userID != nil else { return }
@@ -160,6 +232,36 @@ final class GigiStore: ObservableObject {
         guard userID != nil else { throw ServiceProblem("Sign in to continue.") }
         try await synchronize { try await self.backend.action(action, fields: fields) }
     }
+    func preparePurchase(_ pack: CoinPack, owner: String) async throws -> CoinOrderReceipt {
+        let generation = sessionID
+        guard userID == owner else { throw CancellationError() }
+        let receipt = try await backend.coinOrder(owner: owner, pack: pack, transactionID: nil)
+        guard generation == sessionID else { throw CancellationError() }
+        return receipt
+    }
+
+    func deliverPurchase(_ pack: CoinPack, owner: String, transaction: String) async throws -> Bool {
+        guard userID == owner else { throw CancellationError() }
+        var newCredit = false
+        try await synchronize {
+            let receipt = try await self.backend.coinOrder(owner: owner, pack: pack, transactionID: transaction)
+            newCredit = receipt.newCredit == true
+            return try await self.backend.snapshot()
+        }
+        return newCredit
+    }
+
+    func walletActivity() async throws -> [WalletEntry] {
+        #if DEBUG && targetEnvironment(simulator)
+        if GigiPurchases.shared.isLocalSession, let userID {
+            return Array(try SimulatorCoinWallet.entries(for: userID).prefix(50))
+        }
+        #endif
+        let generation = sessionID
+        let entries = try await backend.walletActivity()
+        guard generation == sessionID else { throw CancellationError() }
+        return entries
+    }
     func perform(_ action: String, _ fields: [String:String], completion: (() -> Void)? = nil) {
         guard requireAccount() else { return }
         let key = action + "|" + (fields["id"] ?? "")
@@ -177,13 +279,37 @@ final class GigiStore: ObservableObject {
 
 @MainActor
 private final class ModalCenter {
-    private struct Notice { let title: String; let body: String; let onOK: () -> Void }
+    private struct Notice { let title: String; let body: String; let afterNavigation: Bool; let onOK: () -> Void }
     private var pending: [Notice] = []
     private var current: Notice?
 
-    func show(_ title: String, _ body: String, onOK: @escaping () -> Void = {}) {
-        guard current?.body != body, !pending.contains(where: { $0.body == body }) else { return }
-        pending.append(Notice(title: title, body: body, onOK: onOK))
+    private var root: UIViewController? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }?.windows.first { $0.isKeyWindow }?.rootViewController
+    }
+
+    var presentedForm: UIViewController? { root?.presentedViewController }
+
+    // Finish sheet dismissal before publishing a snapshot that can remove its SwiftUI host.
+    func closeSafetyForm(_ form: UIViewController?) async {
+        guard let form, let presenter = form.presentingViewController,
+              presenter.presentedViewController === form else { return }
+        if form.isBeingDismissed, let transition = form.transitionCoordinator {
+            await withCheckedContinuation { continuation in
+                if !transition.animate(alongsideTransition: nil, completion: { _ in continuation.resume() }) {
+                    continuation.resume()
+                }
+            }
+        } else {
+            await withCheckedContinuation { continuation in
+                presenter.dismiss(animated: true) { continuation.resume() }
+            }
+        }
+    }
+
+    func show(_ title: String, _ body: String, afterNavigation: Bool = false, onOK: @escaping () -> Void = {}) {
+        if !afterNavigation && (current?.body == body || pending.contains(where: { $0.body == body })) { return }
+        pending.append(Notice(title: title, body: body, afterNavigation: afterNavigation, onOK: onOK))
         displayNext()
     }
 
@@ -193,6 +319,10 @@ private final class ModalCenter {
             .first(where: { $0.activationState == .foregroundActive })?.windows.first(where: { $0.isKeyWindow }),
               var presenter = window.rootViewController else {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.displayNext() }
+            return
+        }
+        if next.afterNavigation && (presenter.presentedViewController != nil || presenter.transitionCoordinator != nil) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.displayNext() }
             return
         }
         while let visible = presenter.presentedViewController { presenter = visible }

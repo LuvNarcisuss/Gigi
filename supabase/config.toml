@@ -9,3 +9,7 @@ verify_jwt = false
 
 [functions.agreements]
 verify_jwt = false
+
+[functions.coin-purchase]
+# The handler authenticates the bearer token with GoTrue before accessing a wallet.
+verify_jwt = false

@@ -3,38 +3,65 @@ import SwiftUI
 @main
 struct GigiApp: App {
     @StateObject private var app = GigiStore()
-    @AppStorage("gigi.onboarding.v1") private var onboarded = false
-    @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup {
-            Group {
-                if !app.restored {
-                    ZStack {
-                        Color.white.ignoresSafeArea()
-                        Image("launchMascot").resizable().scaledToFit()
-                            .frame(width: 99, height: 99).accessibilityHidden(true)
-                    }.ignoresSafeArea()
-                } else if app.userID != nil {
-                    if app.loadedSnapshot { GigiShell() }
-                    else if app.initialLoadFailed {
-                        VStack(spacing: 16) {
-                            Image("emptyState").resizable().scaledToFit().frame(width: 100, height: 90)
-                            Button("Try Again") { Task { await app.refresh() } }
-                            Button("Sign Out") { app.logout() }
-                        }
-                    } else { ProgressView().accessibilityLabel("Loading Gigi") }
-                }
-                else if !onboarded { OnboardingScreen { onboarded = true } }
-                else { AccountEntry() }
-            }
-            .environmentObject(app).preferredColorScheme(.dark).tint(Palette.mint)
+            GigiEntryFlow().environmentObject(app).preferredColorScheme(.dark).tint(Palette.mint)
+        }
+    }
+}
+
+private struct GigiEntryFlow: View {
+    @EnvironmentObject private var app: GigiStore
+    private enum EntryStage: Equatable { case welcome, account, community }
+    @State private var stage = EntryStage.welcome
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        entryPage
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { Color.black.ignoresSafeArea(.container) }
             .task { await app.restore() }
             .task(id: app.userID) {
                 CommunityOutbox.shared.activate(app.userID)
                 GigiPurchases.shared.start(store: app)
-                app.setActive(phase == .active)
             }
-            .onChange(of: phase) { _, state in app.setActive(state == .active) }
+            .onChange(of: communityActive) { _, active in app.setActive(active) }
+            .onChange(of: app.userID) { previous, current in
+                if previous != nil && current == nil && stage == .community {
+                    stage = .account
+                }
+            }
+    }
+
+    private var communityActive: Bool { stage == .community && phase == .active }
+
+    @ViewBuilder private var entryPage: some View {
+        switch stage {
+        case .welcome:
+            WelcomeScreen { stage = .account }.disabled(!app.restored)
+        case .account:
+            NavigationStack {
+                AccountEntry(enterCommunity: {
+                    if app.userID != nil { stage = .community }
+                }, close: { stage = .welcome })
+                    .toolbar(.hidden, for: .navigationBar)
+            }
+        case .community:
+            communityPage
+        }
+    }
+
+    @ViewBuilder private var communityPage: some View {
+        if app.loadedSnapshot {
+            GigiShell()
+        } else if app.initialLoadFailed {
+            VStack(spacing: 16) {
+                Image("emptyState").resizable().scaledToFit().frame(width: 100, height: 90)
+                Button("Try Again") { Task { await app.refresh() } }
+                Button("Sign Out") { app.logout() }
+            }
+        } else {
+            ProgressView().accessibilityLabel("Loading Gigi")
         }
     }
 }
@@ -50,9 +77,12 @@ private struct GigiShell: View {
             ForEach(tabs.indices, id: \.self) { i in
                 NavigationStack(path: $app.paths[i]) {
                     root(i)
+                        .background { SafetyReceiptAnchor { app.showSafetyReceipt(tab: i, route: nil) } }
                         .toolbar(.hidden, for:.navigationBar)
                         .safeAreaInset(edge:.bottom, spacing:0) { dock }
-                        .navigationDestination(for: Route.self) { route in destination(route) }
+                        .navigationDestination(for: Route.self) { route in
+                            destination(route).background { SafetyReceiptAnchor { app.showSafetyReceipt(tab: i, route: route) } }
+                        }
                 }.tag(i).toolbar(.hidden, for: .tabBar)
             }
         }.background(.black).environment(\.colorScheme,.dark)

@@ -4,6 +4,26 @@ import SwiftUI
 import UIKit
 
 private final class ClipCanvas: UIView {
+    private var readiness: NSKeyValueObservation?
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        alpha = 0
+        readiness = videoLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.videoLayer.isReadyForDisplay {
+                    UIView.animate(withDuration: 0.14, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+                        self.alpha = 1
+                    }
+                } else {
+                    self.layer.removeAllAnimations()
+                    self.alpha = 0
+                }
+            }
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
     override class var layerClass: AnyClass { AVPlayerLayer.self }
     var videoLayer: AVPlayerLayer { layer as! AVPlayerLayer }
 }
@@ -15,11 +35,13 @@ private struct ClipSurface: UIViewRepresentable {
         view.backgroundColor = .clear
         view.isOpaque = false
         view.videoLayer.backgroundColor = UIColor.clear.cgColor
-        view.videoLayer.videoGravity = .resizeAspect
+        view.videoLayer.videoGravity = .resizeAspectFill
         view.videoLayer.player = player
         return view
     }
-    func updateUIView(_ view: ClipCanvas, context: Context) { view.videoLayer.player = player }
+    func updateUIView(_ view: ClipCanvas, context: Context) {
+        if view.videoLayer.player !== player { view.videoLayer.player = player }
+    }
 }
 
 @MainActor
@@ -29,7 +51,6 @@ private final class DancePlayback: ObservableObject {
     @Published var duration = 0.0
     @Published var playing = false
     @Published var ready = false
-    @Published private(set) var aspectRatio: CGFloat?
     @Published var speed: Float = 1
     @Published var muted = false
     @Published var loopStart: Double?
@@ -37,7 +58,6 @@ private final class DancePlayback: ObservableObject {
     private var clock: Any?
     private var endObserver: NSObjectProtocol?
     private var statusObserver: NSKeyValueObservation?
-    private var sizeObserver: NSKeyValueObservation?
     private var stallObserver: NSObjectProtocol?
     private var lastPosition: Double?
     private var lastTick = ProcessInfo.processInfo.systemUptime
@@ -61,13 +81,6 @@ private final class DancePlayback: ObservableObject {
         item.audioTimePitchAlgorithm = .spectral
         player.replaceCurrentItem(with: item)
         player.isMuted = muted
-        sizeObserver = item.observe(\.presentationSize, options: [.initial, .new]) { [weak self] item, _ in
-            Task { @MainActor in
-                guard let self, self.player.currentItem === item else { return }
-                let size = item.presentationSize
-                if size.width > 0 && size.height > 0 { self.aspectRatio = size.width / size.height }
-            }
-        }
         statusObserver = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             Task { @MainActor in
                 guard let self, self.player.currentItem === item else { return }
@@ -167,7 +180,17 @@ private final class DancePlayback: ObservableObject {
         }
     }
     func setSpeed(_ value: Float) { speed = value; if playing { play() } }
-    func toggleMute() { muted.toggle(); player.isMuted = muted }
+    func setMuted(_ value: Bool) { muted = value; player.isMuted = value }
+    func rewind() {
+        pause()
+        initialPosition = 0
+        watched = 0
+        counted = false
+        speed = 1
+        loopStart = nil
+        loopEnd = nil
+        if ready { seek(0) }
+    }
     func markLoop() {
         if loopStart == nil { loopStart = min(position, max(0, duration - 0.25)); return }
         if let a = loopStart, loopEnd == nil, position > a + 0.2 { loopEnd = position; seek(a); return }
@@ -181,10 +204,7 @@ private final class DancePlayback: ObservableObject {
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         if let stallObserver { NotificationCenter.default.removeObserver(stallObserver) }
         statusObserver?.invalidate()
-        sizeObserver?.invalidate()
         statusObserver = nil
-        sizeObserver = nil
-        aspectRatio = nil
         clock = nil
         endObserver = nil
         stallObserver = nil
@@ -203,22 +223,72 @@ private final class DancePlayback: ObservableObject {
     }
 }
 
-private enum ClipPanel: String, Identifiable { case creator, discussion
+private enum ClipPanel: String, Identifiable { case creator, discussion, reportClip, reportAuthor
     var id: String { rawValue }
 }
 
 struct PlayerScreen: View {
     @EnvironmentObject private var app: GigiStore
-    @Environment(\.scenePhase) private var phase
     @Environment(\.dismiss) private var dismiss
+    @SceneStorage("gigiClipsPopular") private var popular = false
+    @State private var order: [String]?
+    @State private var muted = false
+    let id: String
+
+    private var initialOrder: [String] {
+        let feed = app.ordered(app.data.clips(popular: popular), list: "clips-\(popular)", id: \.id).map(\.id)
+        if feed.contains(id) { return feed }
+        let all = app.data.clips(popular: false).map(\.id)
+        return all.contains(id) ? all : [id]
+    }
+
+    var body: some View {
+        let available = app.data.works.filter {
+            $0.kind == "video" && !app.data.blocked.contains($0.authorID) &&
+            ($0.status == "approved" || $0.authorID == app.userID)
+        }
+        let byID = Dictionary(available.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let ids = order ?? initialOrder
+        let works = ids.compactMap { byID[$0] }
+        ClipPager(works: works, initialID: id, close: closePlayer) { work, active, insets, advance in
+            ClipPlayerPage(work: work, active: active, insets: insets, canAdvance: works.count > 1,
+                           muted: $muted, advance: advance, closePlayer: closePlayer)
+                .environment(\.artworkAlertsEnabled, active)
+        }
+        .background { Color.black.ignoresSafeArea() }
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear { if order == nil { order = ids } }
+    }
+
+    private func closePlayer() {
+        let tab = app.selectedTab
+        if app.paths.indices.contains(tab), app.paths[tab].last == .player(id) {
+            app.paths[tab].removeLast()
+        } else {
+            dismiss()
+        }
+    }
+}
+
+private struct ClipPlayerPage: View {
+    @EnvironmentObject private var app: GigiStore
+    @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityVoiceOverEnabled) private var usingVoiceOver
     @StateObject private var model = DancePlayback()
-    let id: String
-    @State private var currentID: String
-    @SceneStorage("gigiClipsPopular") private var popular = false
+    let work: Work
+    let active: Bool
+    let insets: EdgeInsets
+    let canAdvance: Bool
+    @Binding var muted: Bool
+    let advance: (Int) -> Void
+    let closePlayer: () -> Void
+    @State private var selected = false
+    @State private var deferredError: Error?
     @State private var panel: ClipPanel?
+    @State private var blockingCreator = false
     @State private var pendingRoute: Route?
     @State private var controls = true
+    @State private var chromeOpacity = 0.0
     @State private var visible = false
     @State private var resume = true
     @State private var resumeWhenActive = false
@@ -228,54 +298,24 @@ struct PlayerScreen: View {
     @State private var scrubValue = 0.0
     @State private var resumeAfterScrub = false
     @State private var loadFailed = false
-    @State private var retainedID: String?
-    @State private var retainedPosition = 0.0
-    @State private var retainedPlayback = true
-
-    init(id: String) { self.id = id; _currentID = State(initialValue: id) }
-
-    private var work: Work? {
-        app.data.works.first { $0.id == currentID && $0.kind == "video" && !app.data.blocked.contains($0.authorID) &&
-            ($0.status == "approved" || $0.authorID == app.userID) }
-    }
-    private var sequence: [String] {
-        let feed = app.data.clips(popular: popular).map(\.id)
-        if feed.contains(currentID) { return feed }
-        return app.data.clips(popular: false).map(\.id)
-    }
+    @State private var retained: (position: Double, autoplay: Bool)?
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
-            if let work {
-                GeometryReader { viewport in
-                    ZStack {
-                        Artwork(work.cover)
-                            .frame(width: viewport.size.width, height: viewport.size.height)
-                            .blur(radius: 28, opaque: true)
-                            .overlay(Color.black.opacity(0.55))
-                        if !model.ready {
-                            Artwork(work.cover, fit: .fit)
-                        }
-                        ClipSurface(player: model.player)
-                            .aspectRatio(model.aspectRatio ?? viewport.size.width / max(1, viewport.size.height), contentMode: .fit)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    .frame(width: viewport.size.width, height: viewport.size.height).clipped()
-                }
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            Color.black
+            Artwork(work.cover)
+                .allowsHitTesting(false).accessibilityHidden(true)
+            ClipSurface(player: model.player)
+                .allowsHitTesting(false).accessibilityHidden(true)
+            if active {
                 Color.clear.contentShape(Rectangle())
                     .onTapGesture {
                         if controls { if model.playing { model.pause() } else if model.ready { model.play() } }
                         controls = true; fadeKey += 1
                     }
-                    .gesture(DragGesture(minimumDistance: 28).onEnded { gesture in
-                        guard abs(gesture.translation.height) > abs(gesture.translation.width), abs(gesture.translation.height) > 40 else { return }
-                        advance(gesture.translation.height < 0 ? 1 : -1)
-                    })
-                    .accessibilityLabel("Clip playback")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Clip playback").accessibilityValue(work.caption)
+                    .accessibilityAddTraits(.isButton).accessibilityIdentifier("player.surface")
                     .accessibilityAction { if model.playing { model.pause() } else { model.play() } }
                     .accessibilityScrollAction { edge in if edge == .bottom { advance(1) } else if edge == .top { advance(-1) } }
                 VStack {
@@ -293,27 +333,41 @@ struct PlayerScreen: View {
                     }
                 }
                 .padding(.horizontal, 14)
-                .zIndex(1)
-            } else {
-                VStack { SharedRecovery(message: "This clip is unavailable."); Button("Back", action: closePlayer) }
+                .padding(.top, insets.top).padding(.bottom, insets.bottom)
+                .opacity(chromeOpacity)
+                .task {
+                    withAnimation(.easeOut(duration: 0.16)) { chromeOpacity = 1 }
+                }
             }
         }
         .foregroundStyle(.white).buttonStyle(.plain)
-        .toolbar(.hidden, for: .navigationBar)
-        .onAppear { visible = true; controls = true }
+        .onAppear { visible = true; selected = active; controls = true }
+        .onChange(of: active) { _, active in
+            selected = active
+            controls = true
+            if active {
+                if let error = deferredError { app.present(error); deferredError = nil }
+                if phase == .active && panel == nil && !loadFailed { model.play() }
+            } else {
+                chromeOpacity = 0
+                resumeWhenActive = false
+                retained = nil
+                model.rewind()
+            }
+        }
+        .onChange(of: muted, initial: true) { _, value in model.setMuted(value) }
         .onDisappear {
-            if model.ready {
-                retainedID = currentID
-                retainedPosition = model.position
-                retainedPlayback = model.wantsPlayback || (resume && pendingRoute != nil)
+            if selected && model.ready {
+                retained = (model.position, model.wantsPlayback || (resume && pendingRoute != nil))
             }
             visible = false
+            selected = false
             model.clear()
         }
-        .task(id: "\(currentID)|\(refreshKey)|\(work?.media ?? "")") { await load() }
+        .task(id: "\(refreshKey)|\(work.media ?? "")") { await load() }
         .onChange(of: phase) { _, next in
             if next == .active {
-                if visible && panel == nil && resumeWhenActive { model.play() }
+                if selected && visible && panel == nil && resumeWhenActive { model.play() }
                 resumeWhenActive = false
             } else if next == .inactive || next == .background {
                 if model.wantsPlayback { resumeWhenActive = true }
@@ -327,13 +381,13 @@ struct PlayerScreen: View {
         }
         .sheet(item: $panel, onDismiss: {
             if let destination = pendingRoute { pendingRoute = nil; app.open(destination) }
-            else if resume && phase == .active && visible { model.play() }
+            else if selected && resume && phase == .active && visible { model.play() }
         }) { panel in
-            if let work {
-                switch panel {
-                case .creator: creatorSheet(work)
-                case .discussion: DiscussionSheet(workID: work.id) { route in pendingRoute = route; self.panel = nil }
-                }
+            switch panel {
+            case .reportClip: MediaReportSheet(id: work.id, kind: "work")
+            case .reportAuthor: MediaReportSheet(id: work.authorID, kind: "account")
+            case .creator: creatorSheet(work)
+            case .discussion: DiscussionSheet(workID: work.id) { route in pendingRoute = route; self.panel = nil }
             }
         }
     }
@@ -345,10 +399,19 @@ struct PlayerScreen: View {
                     Text(app.data.dancer(work.authorID)?.name ?? "Dancer").font(.subheadline.bold())
                 }.padding(5).padding(.trailing, 7).background(.black.opacity(0.55), in: Capsule())
             }
-            Spacer()
+            Spacer(minLength: 0)
+            if work.authorID != app.userID {
+                Button { show(.reportClip) } label: {
+                    Image(systemName: "flag.fill").frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("Report clip").accessibilityIdentifier("player.report")
+            }
             Menu {
-                Button("Previous Clip") { advance(-1) }.disabled(sequence.count < 2)
-                Button("Next Clip") { advance(1) }.disabled(sequence.count < 2)
+                if work.authorID != app.userID {
+                    Button("Report Dancer") { show(.reportAuthor) }
+                    Button("Block Dancer", role: .destructive) { blockingCreator = true }
+                }
+                Button("Previous Clip") { advance(-1) }.disabled(!canAdvance)
+                Button("Next Clip") { advance(1) }.disabled(!canAdvance)
                 Button("View Details") { app.open(.work(work.id)) }
             } label: { Image(systemName: "ellipsis.circle.fill").frame(width: 44, height: 44) }.accessibilityLabel("Clip options")
             Button(action: closePlayer) {
@@ -362,15 +425,8 @@ struct PlayerScreen: View {
             .accessibilityLabel("Close player")
             .accessibilityIdentifier("player.close")
         }.shadow(radius: 4)
-    }
-
-    private func closePlayer() {
-        model.pause()
-        let tab = app.selectedTab
-        if app.paths.indices.contains(tab), app.paths[tab].last == .player(id) {
-            app.paths[tab].removeLast()
-        } else {
-            dismiss()
+        .confirmationDialog("Block this dancer?", isPresented: $blockingCreator, titleVisibility: .visible) {
+            BlockDancerButton(id: work.authorID)
         }
     }
 
@@ -396,7 +452,7 @@ struct PlayerScreen: View {
                     scrubbing = editing
                 }).tint(Palette.mint).accessibilityLabel("Playback position")
                 Text(clipTime(model.duration)).font(.caption.monospacedDigit())
-                Button { model.toggleMute(); fadeKey += 1 } label: {
+                Button { muted.toggle(); fadeKey += 1 } label: {
                     Image(systemName: model.muted ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 44, height: 44)
                 }.accessibilityLabel(model.muted ? "Unmute" : "Mute")
             }
@@ -414,9 +470,6 @@ struct PlayerScreen: View {
                 if work.status == "approved" {
                     Button { show(.discussion) } label: { Label("\(app.data.discussion(for: work.id).count)", systemImage: "bubble.left").frame(minWidth: 44, minHeight: 44) }
                         .accessibilityLabel("Comments").accessibilityIdentifier("player.comments")
-                    if work.authorID != app.userID {
-                        DanceAssetButton(image: "giftIcon", label: "Send a gift", size: 30) { app.open(.gifts(work.id)) }
-                    }
                 }
             }
             if work.status == "approved" {
@@ -455,34 +508,28 @@ struct PlayerScreen: View {
 
     private func show(_ value: ClipPanel) { resume = model.playing; model.pause(); panel = value }
 
-    private func advance(_ by: Int) {
-        let ids = sequence
-        guard ids.count > 1, let index = ids.firstIndex(of: currentID) else { return }
-        model.clear()
-        retainedID = nil
-        currentID = ids[(index + by + ids.count) % ids.count]
-        controls = true
-        resume = true
+    private func report(_ error: Error) {
+        loadFailed = true
+        if selected && visible { app.present(error) } else { deferredError = error }
     }
 
     @MainActor private func load() async {
         model.clear()
         loadFailed = false
-        guard let work else { return }
+        deferredError = nil
         guard let reference = work.media, !reference.isEmpty else {
-            loadFailed = true; app.fail("There is no video available for this work."); return
+            report(ServiceProblem("There is no video available for this work.")); return
         }
         do {
             let url = try await app.mediaURL(reference)
-            guard !Task.isCancelled, currentID == work.id else { return }
-            let returning = retainedID == work.id
-            model.prepare(url: url, duration: work.duration, position: returning ? retainedPosition : 0,
-                          autoplay: phase == .active && panel == nil && (!returning || retainedPlayback), onView: {
+            guard !Task.isCancelled else { return }
+            model.prepare(url: url, duration: work.duration, position: retained?.position ?? 0,
+                          autoplay: selected && visible && phase == .active && panel == nil && (retained?.autoplay ?? true), onView: {
                 guard work.status == "approved" else { return }
                 app.perform("view", ["id": work.id])
-            }, onFailure: { message in loadFailed = true; app.fail(message) })
+            }, onFailure: { message in report(ServiceProblem(message)) })
         } catch {
-            if !Task.isCancelled { loadFailed = true; app.present(error) }
+            if !Task.isCancelled { report(error) }
         }
     }
 }

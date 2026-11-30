@@ -26,6 +26,7 @@
 		A1000000000000000000000C /* Backend.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Backend.plist; sourceTree = "<group>"; };
 		A1000000000000000000000D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B10000000000000000000003 /* GigiUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GigiUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C10000000000000000000001 /* GigiCoins.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = GigiCoins.storekit; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -84,6 +85,7 @@
 				A1000000000000000000000B /* Gigi.xcconfig */,
 				A1000000000000000000000C /* Backend.plist */,
 				A1000000000000000000000D /* Info.plist */,
+				C10000000000000000000001 /* GigiCoins.storekit */,
 			);
 			path = Configuration;
 			sourceTree = "<group>";
@@ -140,6 +142,15 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					A10000000000000000000003 = {
+						SystemCapabilities = {
+							com.apple.InAppPurchase = {
+								enabled = 1;
+							};
+						};
+					};
+				};
 			};
 			buildConfigurationList = A10000000000000000000014 /* Build configuration list for PBXProject "Gigi" */;
 			developmentRegion = en;

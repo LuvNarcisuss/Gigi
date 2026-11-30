@@ -1,12 +1,42 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23000" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="start">
-    <device id="retina6_12" orientation="portrait" appearance="light"/>
-    <dependencies><deployment identifier="iOS"/><plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23000"/></dependencies>
-    <scenes><scene sceneID="scene"><objects><viewController id="start" sceneMemberID="viewController"><view key="view" contentMode="scaleToFill" id="canvas">
-        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
-        <subviews><imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="launchMascot" translatesAutoresizingMaskIntoConstraints="NO" id="mascot"><rect key="frame" x="147" y="377" width="99" height="99"/><constraints><constraint firstAttribute="width" constant="99" id="width"/><constraint firstAttribute="height" constant="99" id="height"/></constraints></imageView></subviews>
-        <color key="backgroundColor" white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
-        <constraints><constraint firstItem="mascot" firstAttribute="centerX" secondItem="canvas" secondAttribute="centerX" id="center-x"/><constraint firstItem="mascot" firstAttribute="centerY" secondItem="canvas" secondAttribute="centerY" id="center-y"/></constraints>
-    </view></viewController><placeholder placeholderIdentifier="IBFirstResponder" id="responder" sceneMemberID="firstResponder"/></objects></scene></scenes>
-    <resources><image name="launchMascot" width="99" height="99"/></resources>
+    <device id="retina6_12" orientation="portrait" appearance="dark"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23000"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="scene"><objects>
+            <viewController id="start" sceneMemberID="viewController">
+                <view key="view" clipsSubviews="YES" contentMode="scaleToFill" id="canvas">
+                    <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                    <subviews>
+                        <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFill" image="onboardConnect" translatesAutoresizingMaskIntoConstraints="NO" id="cover">
+                            <rect key="frame" x="0" y="0" width="393" height="852"/>
+                        </imageView>
+                        <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="welcomeBrand" translatesAutoresizingMaskIntoConstraints="NO" id="brand">
+                            <rect key="frame" x="94" y="69" width="205" height="116"/>
+                            <constraints>
+                                <constraint firstAttribute="width" secondItem="brand" secondAttribute="height" multiplier="608:345" id="brand-ratio"/>
+                            </constraints>
+                        </imageView>
+                    </subviews>
+                    <viewLayoutGuide key="safeArea" id="safe"/>
+                    <color key="backgroundColor" white="0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+                    <constraints>
+                        <constraint firstItem="cover" firstAttribute="leading" secondItem="canvas" secondAttribute="leading" id="cover-leading"/>
+                        <constraint firstItem="cover" firstAttribute="trailing" secondItem="canvas" secondAttribute="trailing" id="cover-trailing"/>
+                        <constraint firstItem="cover" firstAttribute="top" secondItem="canvas" secondAttribute="top" id="cover-top"/>
+                        <constraint firstItem="cover" firstAttribute="bottom" secondItem="canvas" secondAttribute="bottom" id="cover-bottom"/>
+                        <constraint firstItem="brand" firstAttribute="top" secondItem="safe" secondAttribute="top" constant="10" id="brand-top"/>
+                        <constraint firstItem="brand" firstAttribute="centerX" secondItem="safe" secondAttribute="centerX" id="brand-center"/>
+                        <constraint firstItem="brand" firstAttribute="width" secondItem="safe" secondAttribute="width" multiplier="0.52" id="brand-width"/>
+                    </constraints>
+                </view>
+            </viewController>
+            <placeholder placeholderIdentifier="IBFirstResponder" id="responder" sceneMemberID="firstResponder"/>
+        </objects></scene>
+    </scenes>
+    <resources><image name="onboardConnect" width="390" height="844"/><image name="welcomeBrand" width="202.67" height="115"/></resources>
 </document>

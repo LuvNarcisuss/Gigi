@@ -2,39 +2,43 @@
 
 Gigi helps dancers discover a routine, practice a difficult move, and post their own take. The weekly challenge connects discovery, practice, and publishing. A dancer can follow a creator or start a conversation from the same work.
 
-The supplied artwork establishes four tabs, a black canvas with mint and lime accents, and a community organized around dancers, tutorials, challenges, messages, and gifts. This proposal adapts the former live area to recorded short videos. Product labels and owned content are in English. The target is iPhone.
+The supplied artwork establishes four tabs, a black canvas with mint and lime accents, and a community organized around dancers, tutorials, challenges, and messages. This proposal adapts the former live area to recorded short videos. Product labels and owned content are in English. The target is iPhone.
 
 ## Navigation
 
 | Tab | First screen | Main actions |
 | --- | --- | --- |
 | Home | Current challenge, suggested dancers, and tutorials | Join a challenge, find a dancer, practice a routine, or create a post with the top-right plus button. |
-| Clips | Two-column grid with All and Popular filters | Pick a dance by its cover, watch it full screen, open the discussion, and visit the creator. |
-| Messages | Recent contacts and conversations | Resume a private conversation, read new messages, or open a dancer's profile. |
-| Profile | Cover, avatar, handle, bio, relationships, wallet, and published works | Manage posts, saved works, check-in, gifts, profile details, and settings. |
+| Clips | Two-column grid with All and Popular filters | Tap a dancer’s avatar on the cover to open their profile. Tap the rest of the video cover to play the clip full screen. |
+| Messages | Friends and conversations | Find a dancer to follow, start a chat with a friend, or resume a private conversation. |
+| Profile | Cover, avatar, handle, bio, relationships, wallet, and published works | Manage posts, saved works, the wallet, daily check-in, profile details, and settings. |
 
 Tab changes preserve the selected filter and scroll position. Closing a clip returns to its original card. A post has one identity across Home, Clips, challenges, profiles, and Saved. Likes, saves, comments, and moderation changes follow that identity.
 
+Home, Clips, and Messages display the same profile photo for a given account. Each studio-managed account has its own photographic portrait. Home recommends dancers with a profile photo. Members who have yet to upload a photo appear with their initial in search and conversations.
+
+Page backgrounds reach all four iPhone display edges. Profile covers and account artwork extend behind the status bar. Playback, media previews, and the chat photo viewer fill the display with proportional cropping. Navigation buttons, form fields, and playback controls respect the safe area. The tab bar and wallet carry their own background below the home indicator.
+
 ## Discover a routine and join a challenge
 
-- The launch screen uses a revised Gigi mascot. Three swipeable onboarding scenes introduce discovering styles, practicing moves, and sharing with dancers. The last scene opens sign-in. Returning members with a valid session land on Home. Gigi uses email and password sign-in on the adapted entry screen. Registration requires a valid email, a password, matching confirmation, and agreement consent. After the registration acknowledgment, the form returns to sign-in with the email preserved and passwords cleared. Both agreement links open public, versioned PDFs. Failures appear in native modal alerts.
+- Each cold launch shows the full-screen group dance photograph from onboarding board 3, with the Gigi wordmark and the original “Connect with Dancers” title above the dancers. **Welcome to Gigi** opens email and password sign-in. Each form has a filled submit button with the agreement checkbox and policy links above it and a centered account-switch prompt as the final row below it. Switching preserves the email and consent and clears both passwords. Registration requires a valid email, a password, matching confirmation, and agreement consent. After the registration acknowledgment, the form returns to sign-in with the email preserved and passwords cleared. Both agreement links open public, versioned PDFs. Failures appear in native modal alerts.
 - The Home banner shows a challenge title, cover, current period, and **Join Now**. The reference shows a confirmation sheet. The proposed destination adds the prompt, deadline, an example routine when supplied, and approved entries. **Create My Entry** opens the composer with the challenge attached. Cancel returns to Home. After the deadline, entries remain viewable and the submission action closes.
 - Gigi's editorial team schedules the weekly challenge and selects approved tutorial clips. Members can watch the example or browse entries before joining. Challenge submissions accept video. Photo updates are available in the regular composer. When a challenge ends during upload, the author can keep the draft or remove the challenge and post an ordinary clip. Launch content needs a scheduled challenge, an approved example routine, and editorially selected tutorials with media rights.
 - Suggested dancer cards show an avatar, name, and follow state. The portrait opens the profile. The small plus changes to a check after a successful follow. The search icon opens results grouped by **Dancers**, **Clips**, and **Challenges**.
-- Tutorial cards show a dancer, cover, like count, and save count. Tap the cover to play. Playback and pause share one control. Saving a tutorial puts it in the owner's private **Saved** collection. For practice, the proposed player can loop a move and play at 0.5x, 0.75x, or 1x. Controls fade so a dancer's feet and upper body stay visible.
+- Tutorial cards show a dancer, cover, like count, and save count. Tap the cover to play or the creator’s avatar to open their profile. Playback and pause share one control. Saving a tutorial puts it in the owner's private **Saved** collection. For practice, the proposed player can loop a move and play at 0.5x, 0.75x, or 1x. Controls fade so a dancer's feet and upper body stay visible.
 
 ## Watch dance clips
 
 | Source interaction | Gigi interaction |
 | --- | --- |
-| All and Popular room grids | Keep the two-column layout. Show a cover, duration, dancer, and style such as Hip-Hop or K-pop. All lists recent approved clips. Popular orders eligible clips by recent engagement. Empty lists offer discovery or a return to All. |
+| All and Popular room grids | Keep the two-column layout. Show a cover, duration, dancer, and style such as Hip-Hop or K-pop. All lists recent approved clips. Popular orders eligible clips by recent engagement. Both filters support the same cover actions. The avatar opens the profile for that card’s author, and the rest of the video cover opens its player. Returning from the profile restores the grid and selected filter. Empty lists offer discovery or a return to All. |
 | Live badge, watching count, and Watch Live | Use a duration badge and **Watch Clip**. Display a view count when backed by playback data. Count a view after three seconds of playback, or completion for a shorter clip, once per viewer per clip per day under the proposed metric. |
-| Full-screen room, live audience, and message overlay | Use a vertical player with play/pause, progress, scrubbing, mute, and vertical swipe to the adjacent clip. Provide accessible previous and next actions. Pause playback when the app goes into the background. |
-| Host sheet | Tapping the avatar opens a creator sheet with name, optional public location, **View Profile**, **Message**, and **Follow**. |
-| Live chat and floating gifts | Comments attach to a specific work. A discussion sheet shows the same thread as the detail page. Gifts attach to the work and its creator. A successful send gets a brief receipt for the sender. |
+| Full-screen room, live audience, and message overlay | Use a vertical player with play/pause, progress, scrubbing, mute, and vertical swipe to the adjacent clip. Dragging moves the video and its controls with the finger. A short drag settles back onto the current frame. Swiping far enough or flicking advances one page. The two neighboring clips prepare silently, and playback starts when the incoming page settles. Menu and accessibility actions use the same paging movement. Pause playback when the app goes into the background. |
+| Host sheet | Tapping the creator in the player header opens a creator sheet with name, optional public location, **View Profile**, **Message**, and **Follow**. |
+| Live chat and floating gifts | The clip discussion sheet and the work detail page show the same comment thread. |
 | Room cover, slogan, and Start | **Record** and **Upload** lead to trimming, selecting a cover, adding a caption, previewing, and submitting a finished clip. |
 
-The detail screen retains the reference's composition of media, creator, tag, caption, likes, saves, and discussion. The player optimizes for watching. **Comments** opens the thread without losing the playback position. The detail screen gives comments more space and offers a menu on each comment. Authors can remove their own work or comment. Other members can report a specific work or comment.
+The detail screen retains the reference's composition of media, creator, tag, caption, likes, saves, and discussion. The player has a flag button for the current clip. Its options also offer Report Dancer and Block Dancer for another creator. The player optimizes for watching. **Comments** opens the thread without losing the playback position. The detail screen gives comments more space and offers a menu on each comment. Authors can remove their own work or comment. Other members can report a specific work or comment.
 
 ## Create, publish, and review
 
@@ -49,26 +53,25 @@ The detail screen retains the reference's composition of media, creator, tag, ca
 | Area | Member experience |
 | --- | --- |
 | Creator profile | Large cover, avatar, name, stable handle, optional city, bio, Follow, Message, and Videos/Photos. Follow and unfollow update the same relationship everywhere. |
-| My profile | Edit the cover, avatar, display name, and bio. Keep the account handle stable. Open Following and Followers, view published works and review status, and revisit privately saved works. Relationship lists link to profiles and conversations. |
-| Messages | Quick contacts above a list with previews, timestamps, and unread badges. The broom in the design is ambiguous. Assign it **Mark All as Read**. Show presence only when the messaging service supplies it. |
-| One-to-one chat | Text, photos, and short voice messages. Allow voice preview or cancellation before sending. A failed message stays in the thread with Retry. The conversation header links to the other profile. |
-| Block and report | The profile menu offers Block and Report. Report categories preserve the five source topics using Sexual Content, Abusive Language, Religious Discrimination, Incorrect Content, and Gender Discrimination. Store the reported account, work, or comment with its reason and acknowledge receipt only after submission. |
+| My profile | Edit the cover, avatar, display name, and bio. Keep the account handle stable. Open Following and Followers, view published works and review status, and revisit privately saved works. Relationship lists link to profiles and conversations. Two equal-width shortcuts share one row, with **My Wallet** and the current Coin balance on the left and **Daily check-in** on the right. The Videos, Photos, Saved, and My Posts tabs follow them. The settings gear leads to Blocked Accounts and Language. |
+| Messages | The friend strip shows dancers the current member follows. When the member follows nobody, a welcome card offers **Find Dancers**. Search by name or username and tap **Follow** to add a friend. Conversation history appears below the card or friend strip, including chats with people the member no longer follows. The broom marks all conversations as read. |
+| One-to-one chat | Text, photos, and short voice messages. Members can listen to a recorded message before sending it. A failed message stays in the thread with Retry. The conversation header links to the other profile. The plus button at the right of the composer reveals Photo, Voice preview, and Video preview below the input. Tapping the plus again or returning to the text field closes the panel. |
+| Block and report | The profile menu offers Block and Report. Report categories preserve the five source topics using Sexual Content, Abusive Language, Religious Discrimination, Incorrect Content, and Gender Discrimination. A successful report returns to the preceding available page. A successful block returns to the originating tab root. The refreshed destination shows one native receipt. Its remaining discovery cards change order while the selected filter and individual chat timelines are preserved. Pulling to refresh a discovery list also rearranges the eligible cards after a successful read. A cancelled or rejected action keeps the current page. |
 | Blocked accounts | Hide the blocked account's content from discovery and prevent direct messaging and following between the pair. The blocked list offers Unblock. Unblocking permits future interaction and leaves prior follow decisions intact without automatically reconnecting the pair. |
-| Settings | Notifications, Privacy Policy, Terms of Use, Blocked Accounts, Log Out, and Delete Account. Account deletion has a distinct confirmation and server acknowledgment. The source also shows six languages and a switch confirmation. Gigi's initial release uses English throughout. Show English as a read-only language value. |
+| Settings | Reported Items, Blocked Accounts, Privacy Policy, Terms of Use, Language, and Notifications appear as full-width rows. The narrower, centered **Log Out** button follows Notifications by 24 points, with **Delete Account** 10 points below it. Reported Items and Blocked Accounts support confirmed undo through the row action or a long press. Withdrawing and unblocking each remove only their own visibility restriction. Account deletion has a distinct confirmation and server acknowledgment. The source also shows six languages and a switch confirmation. Gigi's initial release uses English throughout. Show English as a read-only language value. |
 
-## Coins, gifts, and daily check-in
+**Chat previews.** Both previews run on the member’s iPhone. Voice preview shows the other dancer’s profile image. Video preview opens the front camera and supports switching cameras on equipped devices. Both start muted. Tapping the microphone enables a local input-level meter. The speaker button selects the audio route. Ending a preview releases the devices and returns to the conversation with its draft. Previews do not place calls, save recordings, or create messages or call history.
 
-Use **Coins** consistently across publishing, Wallet, Backpack, check-in, and gifts. Wallet and Backpack read the same account balance.
+## Coins and daily check-in
+
+Use **Coins** consistently across publishing, Wallet, and daily check-in.
 
 | Feature | Proposed rule |
 | --- | --- |
-| Wallet | The source has a nine-cell product grid with repeated prices and quantities. Keep exactly nine slots. The price, coin quantity, and product identifier in each slot are empty by owner request. Use StoreKit 1 localized prices when real products and fulfillment become available. Only a verified transaction grants coins, once per transaction. Pending, canceled, and failed purchases retain the previous balance. |
-| Gifts on a clip | The two-row panel has eight gifts. The artwork shows Rainbow, Winged Heart, Microphone, and Victory Sign at 50 coins each, and Goldfish, Finger Heart, Rose, and Bear at 100 each. Treat those prices as proposed catalog defaults. Select a gift and quantity, display the recipient and total, and require confirmation before spending. |
-| Spend and top up | A confirmed send records one debit and one gift receipt together. With insufficient coins, open Wallet and preserve the clip, gift, and quantity. Returning from a purchase shows the updated total for a fresh gift confirmation. |
-| Backpack | The original screen shows accumulated coins and a redemption button. **Use Coins for Gifts** opens a clip picker, then the same gift panel used by the player. The balance is debited once when the gift is sent. |
+| Wallet | Show the nine configured coin packs in a three-column grid, in ascending US reference-price order. A member selects a pack, reviews its quantity and localized StoreKit 1 price, and confirms before the native Apple payment sheet. Keep unavailable packs visible with their quantities and a reload action. Activity shows recent purchases and other wallet changes. Only a verified transaction grants coins, once per transaction. Pending, canceled, and failed purchases retain the previous balance. |
 | Daily check-in | The eight cells show 10 through 80 coins in increments of 10. The source button explicitly describes a preview with no reward. For Gigi, propose an actual claim once per account per service day, beginning at 00:00 UTC. A missed day pauses progress. After the eighth claim the next eligible day starts a new cycle. Show **Claimed** and update the shared balance only after a successful claim. |
 
-Gift recipients see appreciation associated with the work. The proposal uses gifts for community recognition and defines no creator cash-out or exchange rate.
+Existing gift debits appear in wallet activity. Recipients can expand historical gift receipts under the corresponding work in **My Posts**.
 
 ## Artwork and screen coverage
 
@@ -80,11 +83,11 @@ The two archives contain 37 product PNGs and 333 slice PNGs. The slices form 111
 | Tab state sheet, Home, join challenge prompt | 3 | Navigation, discovery, and challenge entry |
 | Start a room or post, empty video composer, populated composer, publication result | 4 | Recording, uploading, preview, and submission acknowledgment |
 | Video details and discussion | 1 | Shared work details and comments |
-| Full-screen room, All grid, host sheet, Popular grid, gift picker, insufficient funds, spend confirmation | 7 | Clips, playback, creator interactions, and gift spending |
+| Full-screen room, All grid, host sheet, Popular grid, gift picker, insufficient funds, spend confirmation | 7 | Clips, playback, and creator interactions. The gift screens document the former gifting flow. |
 | Public profile, profile action menu, report categories | 3 | Public identity, relationships, and moderation |
 | Messages, one-to-one conversation | 2 | Inbox and chat |
 | My profile, profile editing, fans | 3 | Account identity and relationships |
-| Daily check-in, wallet top-up, backpack | 3 | Rewards and coin use |
+| Daily check-in, wallet top-up, backpack | 3 | Daily rewards, coin packs, and the archived backpack design |
 | Settings, language list, language confirmation, blocked list, empty state | 5 | Account controls, language scope, and empty states |
 
 The following inventory groups the 111 base exports by use. Each name or range includes its two higher-density variants. Frame numbers in parentheses follow the export names.
@@ -114,9 +117,9 @@ The following inventory groups the 111 base exports by use. Each name or range i
 
 1. A dancer opens the weekly challenge, previews the routine, records a response, and sees its review state. An approved entry appears under the challenge, the author's profile, and the applicable clip grid.
 2. A viewer finds a tutorial, slows and loops the move, saves it, and returns from Saved to the same work. A like or comment is reflected on its other entry points.
-3. A viewer opens a clip from Popular, opens the creator sheet, follows the dancer, sends a private message, and returns to the same grid position.
-4. A viewer chooses two 50-coin gifts with a balance of 80. The panel shows a total of 100 and a shortfall of 20. Cancel keeps the balance at 80. A verified top-up returns to confirmation. Confirming once delivers two gifts against one 100-coin debit.
+3. In All or Popular, a viewer taps a cover avatar, sees that clip’s author, and returns to the same grid position and filter. Tapping the video cover then opens the corresponding clip.
+4. A member opens **My Wallet** from Profile to view their coin balance and activity, then returns to Profile and opens **Daily check-in**.
 5. A dancer retries a first post or a check-in after losing connectivity. The same accepted action produces one post or one reward. Moderation, message delivery, and coin credit use their respective service acknowledgments.
 6. Blocking a dancer removes their work from the viewer's discovery surfaces and closes the messaging and follow paths. The viewer can find the account in Blocked Accounts and unblock it.
 
-The accepted implementation uses the one-time publishing fee, 60-second clip limit, eight-day check-in schedule, and gift prices above. The dedicated Supabase deployment, real service boundaries, and operational dependencies are recorded in backend.md. The operator name and contact email are intentionally blank in both public agreements.
+The accepted implementation uses the one-time publishing fee, 60-second clip limit, and eight-day check-in schedule above. The dedicated Supabase deployment, real service boundaries, and operational dependencies are recorded in backend.md. The operator name and contact email are intentionally blank in both public agreements.

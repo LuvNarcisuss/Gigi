@@ -41,14 +41,46 @@ struct PrimaryButton: View {
     }
 }
 
+/// Extends the scrolling artwork to the window edge while reporting the original safe area for controls.
+struct CoverScrollView<Content: View>: View {
+    @ViewBuilder let content: (GeometryProxy) -> Content
+
+    var body: some View {
+        GeometryReader { viewport in
+            ScrollView {
+                content(viewport)
+            }
+            .contentMargins(.top, 0, for: .scrollContent)
+            .ignoresSafeArea(.container, edges: .top)
+        }
+    }
+}
+
+private struct ArtworkAlertsEnabled: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    var artworkAlertsEnabled: Bool {
+        get { self[ArtworkAlertsEnabled.self] }
+        set { self[ArtworkAlertsEnabled.self] = newValue }
+    }
+}
+
 struct Artwork: View {
     let reference: String?
     let fit: ContentMode
+    let alignment: Alignment
     @EnvironmentObject private var app: GigiStore
-    @State private var resolved: URL?
-    @State private var unavailable = false
+    @Environment(\.artworkAlertsEnabled) private var alertsEnabled
+    @State private var remoteImage: UIImage?
+    @State private var failure: Error?
     @State private var retry = 0
-    init(_ reference: String?, fit: ContentMode = .fill) { self.reference = reference; self.fit = fit }
+    init(_ reference: String?, fit: ContentMode = .fill, alignment: Alignment = .center) {
+        self.reference = reference
+        self.fit = fit
+        self.alignment = alignment
+    }
     private var local: String? {
         guard let ref = reference, !ref.isEmpty else { return nil }
         if ref.hasPrefix("asset:") { return String(ref.dropFirst(6)) }
@@ -59,30 +91,43 @@ struct Artwork: View {
             Group {
                 if let name = local {
                     Image(name).resizable().aspectRatio(contentMode: fit)
-                } else if let resolved {
-                    AsyncImage(url: resolved) { phase in
-                        switch phase {
-                        case .success(let image): image.resizable().aspectRatio(contentMode: fit)
-                        case .failure: recovery.onAppear { app.fail("This image could not be loaded. Tap reload to try again.") }
-                        default: Color.white.opacity(0.06).overlay { ProgressView().tint(.white) }
-                        }
-                    }.id(retry)
-                } else if unavailable {
+                } else if let remoteImage {
+                    Image(uiImage: remoteImage).resizable().aspectRatio(contentMode: fit)
+                } else if failure != nil {
                     recovery
                 } else {
-                    Color.white.opacity(0.06)
+                    Color.white.opacity(0.06).overlay {
+                        if reference?.isEmpty == false { ProgressView().tint(.white) }
+                    }
                 }
             }
-            .frame(width: geo.size.width, height: geo.size.height).clipped()
+            .frame(width: geo.size.width, height: geo.size.height, alignment: alignment).clipped()
         }
         .task(id: (reference ?? "") + "-" + String(retry)) {
-            resolved = nil
-            unavailable = false
+            remoteImage = nil
+            failure = nil
             guard local == nil, let ref = reference, !ref.isEmpty else { return }
-            do { let url = try await app.mediaURL(ref); try Task.checkCancellation(); resolved = url }
-            catch {
-                if !Task.isCancelled { unavailable = true; app.present(error) }
+            do {
+                let url = try await app.mediaURL(ref)
+                let image: UIImage?
+                if url.isFileURL {
+                    image = UIImage(contentsOfFile: url.path)
+                } else {
+                    let (bytes, response) = try await URLSession.shared.data(from: url)
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    image = (200..<300).contains(status) ? UIImage(data: bytes) : nil
+                }
+                try Task.checkCancellation()
+                guard let image else {
+                    throw ServiceProblem("This image could not be loaded. Tap reload to try again.")
+                }
+                remoteImage = image
+            } catch {
+                if !Task.isCancelled { failure = error }
             }
+        }
+        .onChange(of: alertsEnabled && failure != nil) { _, shouldPresent in
+            if shouldPresent, let failure { app.present(failure) }
         }
     }
     private var recovery: some View {

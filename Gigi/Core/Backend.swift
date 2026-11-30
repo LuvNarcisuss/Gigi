@@ -151,6 +151,25 @@ actor GigiBackend {
         let bytes = try await request("rest/v1/rpc/gigi_snapshot", body: [:], token: try await token())
         return try JSONDecoder().decode(CommunitySnapshot.self, from: bytes)
     }
+    func coinOrder(owner: String, pack: CoinPack, transactionID: String?) async throws -> CoinOrderReceipt {
+        let bearer = try await token()
+        guard saved?.session.user.id.lowercased() == owner else { throw CancellationError() }
+        var fields = ["action": transactionID == nil ? "prepare" : "deliver", "productID": pack.productID]
+        fields["transactionID"] = transactionID
+        let bytes = try await request("functions/v1/coin-purchase", body: fields, token: bearer)
+        let receipt = try JSONDecoder().decode(CoinOrderReceipt.self, from: bytes)
+        guard receipt.member == owner, receipt.productID == pack.productID, receipt.coins == pack.quantity,
+              receipt.transactionID == transactionID, (receipt.newCredit != nil) == (transactionID != nil),
+              ["Production", "Sandbox"].contains(receipt.environment) else {
+            throw ServiceProblem("Your coin order could not be confirmed.")
+        }
+        return receipt
+    }
+
+    func walletActivity() async throws -> [WalletEntry] {
+        let bytes = try await request("rest/v1/rpc/gigi_wallet_activity", body: [:], token: try await token())
+        return try JSONDecoder().decode([WalletEntry].self, from: bytes)
+    }
     func action(_ name: String, fields: [String: String]) async throws -> CommunitySnapshot {
         let bearer = try await token()
         let bytes = try await request("rest/v1/rpc/gigi_action", body: ["operation": name, "fields": fields], token: bearer)
@@ -238,6 +257,9 @@ actor GigiBackend {
             if detail == "sign in to continue." && (json?["code"] as? String) == "42501" { throw SessionExpired() }
             if detail == "unable to create this account. check your details or try signing in." { message = "This account could not be created. Check your details or try signing in." }
             else if detail == "please review the current gigi agreements." { message = "Update Gigi to review the current agreements, then sign in again." }
+            else if detail == "coin purchases are temporarily unavailable." || detail == "wallet unavailable." {
+                message = "Coin purchases are temporarily unavailable. Please try again later."
+            }
             else if detail.contains("insufficient") || detail.contains("enough coins") { message = "You need more coins for this action." }
             else if detail.contains("already claimed") { message = "Today's coins have already been claimed." }
             else if detail.contains("challenge") && detail.contains("closed") { message = "This challenge has ended. You can still post a regular clip." }

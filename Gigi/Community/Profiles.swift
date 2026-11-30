@@ -28,7 +28,7 @@ struct CreatorScreen: View {
     var body: some View {
         Group {
             if !app.data.blocked.contains(id), let dancer = app.data.dancers.first(where: { $0.id == id }) {
-                MemberProfile(dancer: dancer, own: app.userID == id) { hidingProfile = $0 }
+                MemberProfile(dancer: dancer, own: app.userID == id, showsBack: true) { hidingProfile = $0 }
             } else if hidingProfile {
                 ProgressView().tint(Palette.mint)
             } else {
@@ -50,6 +50,7 @@ private struct MemberProfile: View {
     @Environment(\.dismiss) private var dismiss
     let dancer: Dancer
     let own: Bool
+    var showsBack = false
     var changingVisibility: ((Bool) -> Void)? = nil
     @State private var collection = ProfileCollection.videos
     @State private var safety: SafetyPanel?
@@ -69,9 +70,9 @@ private struct MemberProfile: View {
 
     var body: some View {
         ZStack {
-            ScrollView {
+            CoverScrollView { viewport in
                 VStack(alignment: .leading, spacing: 0) {
-                    cover
+                    cover(topInset: viewport.safeAreaInsets.top)
                     VStack(alignment: .leading, spacing: 13) {
                         identity
                         if own { shortcuts } else { relations }
@@ -80,7 +81,7 @@ private struct MemberProfile: View {
                             CommunityEmpty(title: emptyLabel)
                         } else {
                             LazyVStack(spacing: 12) {
-                                ForEach(works) { work in
+                                ForEach(app.ordered(works, list: "profile-\(dancer.id)-\(collection.rawValue)", id: \.id)) { work in
                                     CommunityWorkTile(work: work, showReview: collection == .myPosts)
                                     if collection == .myPosts {
                                         let receipts = (app.data.giftReceipts ?? []).filter { $0.workID == work.id }
@@ -95,32 +96,30 @@ private struct MemberProfile: View {
                     .padding(.horizontal, 16).padding(.bottom, 24)
                 }
             }
-            .refreshable { await app.refresh() }
-            if let safety { safetyPanel(safety) }
+            .refreshable { await app.refresh(reorderLists: true) }
+            if let safety { safetyPanel(safety).disabled(changing) }
         }
-        .navigationBarBackButtonHidden(!own)
-        .toolbar(own ? .automatic : .hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar)
         .confirmationDialog("Block \(dancer.name)?", isPresented: $confirmBlock, titleVisibility: .visible) {
-            Button("Block", role: .destructive) { update("block", ["id": dancer.id]) { dismiss() } }
+            Button("Block", role: .destructive) { moderate(.block(id: dancer.id)) }
             Button("Cancel", role: .cancel) {}
         } message: { Text("You will no longer see each other's works or be able to follow or message each other.") }
     }
 
-    private var cover: some View {
+    private func cover(topInset: CGFloat) -> some View {
         Color(white: 0.14)
-            .frame(height: own ? 235 : 365)
-            .overlay { Artwork(dancer.cover ?? dancer.avatar) }
+            .frame(height: (own ? 235 : 365) + topInset)
+            .overlay { Artwork(dancer.profileCover, alignment: .top) }
             .clipped()
             .overlay(alignment: .top) {
                 HStack {
-                    if own {
-                        DanceTitle("Profile")
-                    } else {
+                    if showsBack {
                         Button { dismiss() } label: {
                             CommunityIcon(name: "backIcon", size: 24).frame(width: 44, height: 44).contentShape(Rectangle())
                         }
                         .accessibilityLabel("Back")
                     }
+                    if own { DanceTitle("Profile") }
                     Spacer()
                     if own {
                         Button { app.open(.community(.settings)) } label: {
@@ -134,7 +133,7 @@ private struct MemberProfile: View {
                         }.accessibilityLabel("More actions")
                     }
                 }
-                .foregroundStyle(.white).padding(.horizontal, 14).padding(.top, 6)
+                .foregroundStyle(.white).padding(.horizontal, 14).padding(.top, topInset + 6)
                 .background(LinearGradient(colors: [.black.opacity(0.58), .clear], startPoint: .top, endPoint: .bottom))
             }
     }
@@ -192,46 +191,43 @@ private struct MemberProfile: View {
     }
 
     private var shortcuts: some View {
-        VStack(spacing: 8) {
+        let cardAspect: CGFloat = 177.0 / 83.0
+        return HStack(spacing: 8) {
             Button { app.open(.wallet) } label: {
-                RoundedRectangle(cornerRadius: 12).fill(Palette.gradient).frame(height: 66)
-                    .overlay { Image("walletBanner").resizable().scaledToFill().clipped() }.clipped()
-                    .overlay(alignment: .leading) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("My Wallet").font(.headline.bold())
-                            Text("\(app.data.balance) Coins").font(.caption)
-                        }.padding(.leading, 54).foregroundStyle(.black)
+                Color.clear.aspectRatio(cardAspect, contentMode: .fit)
+                    .overlay {
+                        GeometryReader { card in
+                            Image("walletBanner").resizable().scaledToFill()
+                                .frame(width: card.size.width, height: card.size.height, alignment: .trailing)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("My Wallet").font(.subheadline.bold())
+                                Text("\(app.data.balance) Coins").font(.caption)
+                            }
+                            .lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.black)
+                            .padding(.leading, 12)
+                            .frame(width: card.size.width * 0.60, height: card.size.height, alignment: .leading)
+                        }
                     }
+                    .contentShape(Rectangle())
             }
-            HStack(spacing: 10) {
-                Button { app.open(.community(.checkIn)) } label: { Image("checkInCard").resizable().scaledToFit() }
-                    .accessibilityLabel("Daily check-in")
-                Button { app.open(.community(.backpack)) } label: { Image("backpackCard").resizable().scaledToFit() }
-                    .accessibilityLabel("Backpack")
+            .accessibilityLabel("My Wallet")
+            .accessibilityValue("\(app.data.balance) Coins")
+            Button { app.open(.community(.checkIn)) } label: {
+                Color.clear.aspectRatio(cardAspect, contentMode: .fit)
+                    .overlay { Image("checkInCard").resizable().scaledToFit() }
+                    .contentShape(Rectangle())
             }
-            VStack(spacing: 0) {
-                Button { app.open(.community(.members(.blocked))) } label: { shortcutRow("Blocked Accounts", "blockedIcon") }
-                Divider().overlay(.white.opacity(0.16))
-                Button { app.open(.community(.language)) } label: { shortcutRow("Language", "languageIcon") }
-            }
-            .padding(.horizontal, 12).background(CommunityStyle.panel, in: RoundedRectangle(cornerRadius: 10))
+            .accessibilityLabel("Daily check-in")
         }.buttonStyle(.plain)
-    }
-
-    private func shortcutRow(_ title: String, _ icon: String) -> some View {
-        HStack(spacing: 12) {
-            CommunityIcon(name: icon, size: 20)
-            Text(title).font(.subheadline)
-            Spacer()
-            Image(systemName: "chevron.right").font(.caption)
-        }.frame(minHeight: 49).contentShape(Rectangle())
     }
 
     private var relations: some View {
         HStack(spacing: 10) {
             let followed = app.data.following.contains(dancer.id)
             Button {
-                if app.requireAccount() { update("follow", ["id": dancer.id, "enabled": String(!followed)]) }
+                if app.requireAccount() { app.perform("follow", ["id": dancer.id, "enabled": String(!followed)]) }
             } label: {
                 HStack(spacing: 6) {
                     CommunityIcon(name: followed ? "followCheck" : "followPlus", size: 20)
@@ -273,18 +269,14 @@ private struct MemberProfile: View {
         }
     }
 
-    private func update(_ action: String, _ fields: [String: String], after: @escaping () -> Void = {}) {
+    private func moderate(_ action: SafetyAction) {
         guard !changing else { return }
         changing = true
-        let hidesProfile = action == "block" || action == "report"
-        if hidesProfile { changingVisibility?(true) }
+        changingVisibility?(true)
         Task {
             defer { changing = false }
-            do { try await app.mutate(action, fields); after() }
-            catch {
-                if hidesProfile { changingVisibility?(false) }
-                app.present(error)
-            }
+            do { try await app.moderate(action) }
+            catch { changingVisibility?(false); app.present(error) }
         }
     }
 
@@ -304,13 +296,9 @@ private struct MemberProfile: View {
                     }.padding(10)
                 case .report:
                     Text("Report Type").font(.headline)
-                    ForEach(["Sexual Content", "Abusive Language", "Religious Discrimination", "Incorrect Content", "Gender Discrimination"], id: \.self) { reason in
+                    ForEach(SafetyAction.reasons, id: \.self) { reason in
                         Button {
-                            safety = nil
-                            update("report", ["id": dancer.id, "kind": "account", "reason": reason]) {
-                                dismiss()
-                                app.notice("Report received", "Your report was submitted for review.")
-                            }
+                            moderate(.report(id: dancer.id, kind: "account", reason: reason))
                         } label: {
                             Text(reason).font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
                                 .background(.white, in: RoundedRectangle(cornerRadius: 9))
@@ -358,7 +346,7 @@ struct MemberList: View {
                 CommunityEmpty(title: "No \(kind.rawValue.lowercased()) yet")
             } else {
                 LazyVStack(spacing: 12) {
-                    ForEach(ids, id: \.self) { id in
+                    ForEach(app.ordered(ids, list: kind.rawValue, id: \.self), id: \.self) { id in
                         let profile = app.data.dancers.first { $0.id == id }
                         HStack {
                             Button {
@@ -380,6 +368,11 @@ struct MemberList: View {
                             }.accessibilityLabel(kind == .blocked ? "Unblock" : "Message")
                         }
                         .padding(10).background(CommunityStyle.panel, in: RoundedRectangle(cornerRadius: 10))
+                        .contextMenu {
+                            if kind == .blocked, let profile {
+                                Button("Unblock") { unblock = profile }
+                            }
+                        }
                     }
                 }.padding()
             }
@@ -418,7 +411,7 @@ private struct MemberGiftReceipts: View {
 }
 
 enum CommunityRoute: Hashable {
-    case settings, editProfile, checkIn, backpack, chooseGiftClip, language, members(MemberListKind)
+    case settings, reports, editProfile, checkIn, backpack, chooseGiftClip, language, findDancers, members(MemberListKind)
 }
 
 struct CommunityDestination: View {
@@ -428,6 +421,7 @@ struct CommunityDestination: View {
     @ViewBuilder var body: some View {
         switch route {
         case .settings: CommunitySettings()
+        case .reports: ReportedItemsScreen()
         case .editProfile:
             if let dancer = app.data.dancers.first(where: { $0.id == app.userID }) {
                 EditMemberProfile(dancer: dancer)
@@ -436,6 +430,7 @@ struct CommunityDestination: View {
         case .backpack: BackpackScreen()
         case .chooseGiftClip: GiftClipPicker()
         case .language: CommunityLanguage()
+        case .findDancers: FindDancersScreen()
         case .members(let kind): MemberList(kind: kind)
         }
     }

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import UIKit
 import Vision
@@ -13,7 +14,8 @@ final class GigiJourneyTests: XCTestCase {
     func testDanceCommunityJourney() async throws {
         let account = try await prepareAccount()
         do {
-            try onboarding()
+            try signOutStudioForJourney()
+            try welcome()
             try agreementsAndValidation()
             try registerAndConfirm(account)
             try enterRetainedAccount(account)
@@ -25,12 +27,53 @@ final class GigiJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testWelcomeAndAccountForms() throws {
+        continueAfterFailure = false
+        try welcome()
+        let consent = app.buttons["Accept the Terms of Use and Privacy Policy"]
+        XCTAssertEqual(consent.value as? String, "Unchecked")
+        try agreementsAndValidation()
+        try revealAndTap(app.buttons["auth.mode.register"], "Switch to sign-up")
+        try expect(app.secureTextFields["auth.confirmation"], "Secure confirmation field")
+        try capturePage("SignUp")
+        try revealAndTap(app.buttons["auth.submit"], "Submit empty sign-up")
+        try expect(app.alerts.staticTexts["Enter a valid email address."], "Empty sign-up alert")
+        try tap(app.alerts.buttons["OK"], "Dismiss sign-up alert")
+        let email = app.textFields["auth.email"]
+        try enter("studio.entry@example.com", into: email, name: "Email retained across pages")
+        try revealAndTap(consent, "Choose consent")
+        try revealAndTap(app.buttons["Privacy Policy"], "Read the policy from sign-up")
+        try expect(app.descendants(matching: .any).matching(identifier: "agreement.online").firstMatch, "Sign-up policy", timeout: 15)
+        try tap(app.buttons["Done"], "Close sign-up policy")
+        XCTAssertEqual(email.value as? String, "studio.entry@example.com")
+        XCTAssertEqual(consent.value as? String, "Checked")
+        try revealAndTap(app.buttons["auth.mode.signIn"], "Switch to sign-in")
+        XCTAssertEqual(email.value as? String, "studio.entry@example.com")
+        XCTAssertEqual(consent.value as? String, "Checked")
+    }
+
+    @MainActor
     func testRegistrationReturnsToSignIn() async throws {
         let account = try await prepareAccount()
         do {
             try launchAccountEntry()
             try registerAndConfirm(account)
             guard try await account.session() != nil else { throw JourneyIssue("The newly registered account could not authenticate.") }
+            let consent = app.buttons["Accept the Terms of Use and Privacy Policy"]
+            if consent.value as? String == "Checked" { try revealAndTap(consent, "Leave sign-in consent unchecked") }
+            try enter(account.password, into: app.secureTextFields["auth.password"], name: "Sign-in password")
+            try revealAndTap(app.buttons["auth.submit"], "Attempt sign-in before consent")
+            try expect(app.alerts.staticTexts["Read and accept the Terms of Use and Privacy Policy to continue."], "Missing sign-in consent")
+            try tap(app.alerts.buttons["OK"], "Keep the sign-in form")
+            try revealAndTap(consent, "Accept sign-in agreements")
+            try revealAndTap(app.buttons["auth.submit"], "Sign in with retained values")
+            try expect(app.buttons["Create a post"], "Authenticated home", timeout: 45)
+            try waitForHome(needsSearch: false)
+            try tap(app.buttons["Profile"], "Open the temporary account")
+            try revealAndTap(app.buttons["Settings"], "Open account settings")
+            try revealAndTap(app.buttons["Log Out"], "Log out of the temporary account")
+            try tap(app.alerts.buttons["Log Out"], "Confirm logout")
+            try expect(app.textFields["auth.email"], "Return to sign-in")
         } catch {
             attach("RegistrationFailure")
             throw error
@@ -41,6 +84,7 @@ final class GigiJourneyTests: XCTestCase {
     func testRegisteredMemberJourney() async throws {
         let account = try await prepareAccount()
         do {
+            try signOutStudioForJourney()
             registrationStarted = true
             try await account.register()
             try launchAccountEntry()
@@ -90,19 +134,709 @@ final class GigiJourneyTests: XCTestCase {
         try tap(app.buttons["Profile"], "Open profile")
         let handle = "@dancer_" + expectedID.uuidString.lowercased().replacingOccurrences(of: "-", with: "")
         try expect(app.staticTexts[handle], "Profile belongs to the dashboard identity")
-        try revealAndTap(app.buttons["Backpack"], "Open backpack")
-        try expect(app.staticTexts["Available Coins"], "Backpack balance")
-        try expect(app.staticTexts["0"], "New account balance")
-        try back()
+        try checkWalletBalance(0)
         try revealAndTap(app.buttons["Settings"], "Open settings")
         try revealAndTap(app.buttons["Log Out"], "Log out")
         try tap(app.alerts.buttons["Log Out"], "Confirm logout")
         try expect(app.textFields["auth.email"], "Returned to sign-in")
     }
 
-    @MainActor private func launchAccountEntry() throws {
-        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-gigi.onboarding.v1", "YES"]
+    @MainActor
+    func testSavedSessionShowsSignInAfterRelaunch() throws {
+        try startStudioSession()
+        app.terminate()
+        try welcome()
+        try expect(app.buttons["auth.mode.register"], "Registration link on returning member sign-in")
+    }
+
+    @MainActor
+    func testStudioCommunityPreview() throws {
+        try startStudioSession()
+        try expect(app.buttons["Play Bounce from the shoulders"], "Featured dance tutorial")
+        try capturePage("StudioHome")
+        try tap(app.buttons["View Blair Ellis"], "Open a recommended creator")
+        try expect(app.staticTexts["@blair.ellis"], "Creator identity")
+        try capturePage("StudioCreator")
+        try revealAndTap(app.buttons["Photos"], "Creator photographs")
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "clip.card."))
+        try expect(app.buttons["A side stretch between rehearsals, Contemporary"], "Creator photograph")
+        try revealAndTap(app.buttons["Back"].firstMatch, "Return from creator profile")
+        try tap(app.buttons["Clips"], "Short videos")
+        try tap(app.buttons["All"], "Chronological clips")
+        try expect(cards.element(boundBy: 3), "Populated video grid", timeout: 20)
+        try capturePage("StudioClips")
+        try tap(app.buttons["Popular"], "Popular videos")
+        try expect(cards.element(boundBy: 2), "Popular video grid")
+        try capturePage("StudioPopular")
+        let portrait = app.buttons.matching(NSPredicate(format: "label == %@", "Watch clip: Reach past the next step, Modern")).firstMatch
+        for _ in 0..<4 {
+            if portrait.exists && portrait.frame.midY < app.frame.maxY - 100 && portrait.frame.midY > 80 { break }
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        try revealAndTap(portrait, "Play the portrait dance performance")
+        let elapsed = app.staticTexts["player.elapsed"]
+        try expect(elapsed, "Playback controls", timeout: 20)
+        try waitUntil("Downloaded dance video to advance", timeout: 25) {
+            elapsed.exists && !elapsed.label.isEmpty && elapsed.label != "0:00"
+        }
+        try tap(app.buttons["player.toggle"], "Pause the performance")
+        try capturePage("StudioPlayer")
+        try tap(app.buttons["player.comments"], "Open discussion")
+        try expect(app.staticTexts["The way the arms keep moving through the turn!"], "Cast discussion")
+        try capturePage("StudioComments")
+        try tap(app.buttons["Close"], "Close discussion")
+        try tap(app.buttons["Close player"], "Close player")
+        try tap(app.buttons["Messages"], "Studio inbox")
+        try expect(app.buttons["Message Blair Ellis"], "Studio conversation")
+        try capturePage("StudioInbox")
+        try tap(app.buttons["Message Blair Ellis"], "Open rehearsal conversation")
+        try expect(app.staticTexts["I saved your studio loop. Was the lift on seven?"], "Rehearsal messages")
+        try capturePage("StudioChat")
+        try back()
+        try tap(app.buttons["Profile"], "Preview profile")
+        try expect(app.staticTexts["@aria.vale"], "Preview account identity")
+        try capturePage("StudioProfile")
+        try verifyArtworkEdge(atBottom: false, minimumBrightness: 12)
+        let following = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Following")).firstMatch
+        try revealAndTap(following, "Following list")
+        try expect(app.buttons["Blair Ellis"], "A followed studio creator")
+        try capturePage("StudioFollowing")
+        try back()
+        try revealAndTap(app.buttons["Saved"], "Open saved work")
+        try expect(app.buttons["Travel through the turn, Lyrical"], "A saved dance performance")
+        try tap(app.buttons["Home"], "Return to Home")
+        try tap(app.buttons["Browse Footwork Exchange"], "Browse the community challenge")
+        let entry = app.buttons.matching(NSPredicate(format: "label == %@", "Watch clip: Red kicks on the night court, Hip-Hop")).firstMatch
+        try reveal(entry, "A cast challenge entry")
+        try capturePage("StudioChallenge")
+        try back()
+
+    }
+
+    @MainActor
+    func testChatCallPreviews() throws {
+        try openStudioChat()
+        let draft = app.descendants(matching: .any).matching(identifier: "chat.message.draft").firstMatch
+        let toggle = app.buttons["chat.actions.toggle"]
+        let photo = app.buttons["chat.actions.photo"]
+        let voice = app.buttons["chat.call.voice"]
+        let video = app.buttons["chat.call.video"]
+        try expect(toggle, "Composer actions button")
+        XCTAssertFalse(photo.exists)
+        XCTAssertFalse(voice.exists)
+        XCTAssertFalse(video.exists)
+
+        try tap(toggle, "Show composer actions")
+        for action in [photo, voice, video] {
+            try expect(action, "Action in the tray")
+            XCTAssertGreaterThan(action.frame.midY, toggle.frame.midY)
+        }
+        XCTAssertLessThan(photo.frame.midX, voice.frame.midX)
+        XCTAssertLessThan(voice.frame.midX, video.frame.midX)
+        try capturePage("ChatPreviewActions")
+        try tap(toggle, "Collapse composer actions")
+        try waitUntil("Collapsed actions") { !photo.exists && !voice.exists && !video.exists }
+        try tap(toggle, "Reopen composer actions")
+        let draftText = "Count the last eight"
+        try enter(draftText, into: draft, name: "Leave a message in the composer")
+        try waitUntil("Typing to close the actions") { !photo.exists && !voice.exists && !video.exists }
+
+        try tap(toggle, "Open actions from the composer")
+        try tap(photo, "Choose a photo")
+        try cancelChatPhotoPicker()
+        try expect(toggle, "Conversation after photo cancellation")
+        XCTAssertFalse(photo.exists)
+        XCTAssertEqual(draft.value as? String, draftText)
+
+        for (mode, title) in [("voice", "Voice preview"), ("video", "Video preview")] {
+            let entry = app.buttons["chat.call." + mode]
+            try tap(toggle, "Open actions for " + title)
+            try tap(entry, title)
+            if mode == "video" { try dismissCameraPrompts() }
+            try expect(app.staticTexts[title], "Local preview title")
+            try expect(app.staticTexts["Blair Ellis"], "Selected dancer in the preview")
+            let microphone = app.buttons["chat.call.microphone"]
+            let speaker = app.buttons["chat.call.speaker"]
+            try expect(microphone, "Microphone control")
+            try expect(speaker, "Speaker control")
+            XCTAssertEqual(microphone.value as? String, "Off")
+            let current = try XCTUnwrap(speaker.value as? String)
+            XCTAssertTrue(["Off", "On"].contains(current))
+            try tap(speaker, "Change the output preference")
+            try waitUntil("Speaker preference to change") {
+                speaker.value as? String == (current == "Off" ? "On" : "Off")
+            }
+            XCTAssertEqual(microphone.value as? String, "Off")
+            if mode == "voice" {
+                XCUIDevice.shared.press(.home)
+                try waitUntil("Backgrounded preview") {
+                    self.app.state == .runningBackground || self.app.state == .runningBackgroundSuspended
+                }
+                app.activate()
+                try waitUntil("Resumed preview controls", timeout: 15) {
+                    microphone.exists && microphone.isEnabled && microphone.isHittable
+                }
+                XCTAssertEqual(microphone.value as? String, "Off")
+            }
+            attach(mode == "voice" ? "ChatVoicePreview" : "ChatVideoPreview")
+            try tap(app.buttons["chat.call.end"], "End the local preview")
+            try expect(toggle, "Return to the same conversation")
+            XCTAssertFalse(entry.exists)
+            XCTAssertEqual(draft.value as? String, draftText)
+            XCTAssertTrue(app.buttons["Send message"].isEnabled)
+        }
+    }
+
+    @MainActor
+    func testChatMicrophoneDenial() throws {
+        guard ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] == "Gigi QA" else {
+            throw XCTSkip("Microphone permission testing requires the dedicated Gigi QA simulator.")
+        }
+        app.resetAuthorizationStatus(for: .microphone)
+        addTeardownBlock { @MainActor in self.app.resetAuthorizationStatus(for: .microphone) }
+        try openStudioChat()
+        let voice = app.buttons["chat.call.voice"]
+        let toggle = app.buttons["chat.actions.toggle"]
+        try tap(toggle, "Open composer actions")
+        try expect(voice, "Voice preview action")
+        try tap(voice, "Open the local voice preview")
+        let microphone = app.buttons["chat.call.microphone"]
+        try expect(microphone, "Muted microphone")
+        XCTAssertEqual(microphone.value as? String, "Off")
+        try tap(microphone, "Request microphone access")
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let microphoneTitle = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@ OR label CONTAINS %@",
+                                          "microphone", "\u{9ea6}\u{514b}\u{98ce}", "\u{9ea5}\u{514b}\u{98a8}")
+        let denied = NSPredicate(format: "label IN %@",
+                                 ["Don’t Allow", "Don't Allow", "\u{4e0d}\u{5141}\u{8bb8}", "\u{4e0d}\u{5141}\u{8a31}"])
+        let deny = system.alerts.containing(microphoneTitle).buttons.matching(denied).firstMatch
+        try tap(deny, "Deny the system microphone permission")
+        let notice = app.alerts["Something went wrong"]
+        try expect(notice.staticTexts["Allow microphone access in Settings to use the microphone."], "Microphone recovery alert")
+        attach("ChatMicrophoneDenied")
+        try tap(notice.buttons["OK"], "Dismiss microphone recovery")
+        XCTAssertEqual(microphone.value as? String, "Off")
+        try tap(app.buttons["chat.call.end"], "Leave the preview with the microphone denied")
+        try expect(toggle, "Return to Blair’s conversation")
+        try expect(app.buttons["Record a voice message"], "Restored chat composer")
+    }
+
+    @MainActor private func cancelChatPhotoPicker() throws {
+        let cancelLabels = ["Cancel", "Close", "Dismiss", "\u{53d6}\u{6d88}", "\u{5173}\u{95ed}", "\u{95dc}\u{9589}"]
+        let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", cancelLabels)).firstMatch
+        try tap(cancel, "Cancel the system photo picker")
+    }
+
+    @MainActor private func openStudioChat() throws {
+        try startStudioSession()
+        let inbox = app.buttons["Messages"]
+        let conversation = app.buttons["Message Blair Ellis"]
+        try tap(inbox, "Open the inbox")
+        if !conversation.waitForExistence(timeout: 2) {
+            DevicePrompts.dismissPasswordSave(in: app)
+            try tap(inbox, "Open the inbox after the password prompt")
+        }
+        try tap(conversation, "Open Blair’s conversation")
+    }
+
+    @MainActor private func dismissCameraPrompts() throws {
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let camera = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@ OR label CONTAINS %@",
+                                 "camera", "\u{76f8}\u{673a}", "\u{76f8}\u{6a5f}")
+        let permission = system.alerts.containing(camera).firstMatch
+        if permission.waitForExistence(timeout: 2) {
+            let allow = permission.buttons.matching(NSPredicate(format: "label IN %@",
+                ["Allow", "OK", "\u{5141}\u{8bb8}", "\u{5141}\u{8a31}", "\u{597d}"])).firstMatch
+            try tap(allow, "Allow camera access for the local video preview")
+        }
+        let notice = app.alerts["Something went wrong"]
+        if AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) == nil {
+            try expect(notice.staticTexts.matching(camera).firstMatch, "Missing-camera alert")
+            attach("ChatCameraUnavailable")
+            try tap(notice.buttons["OK"], "Dismiss camera recovery")
+            let unavailable = app.descendants(matching: .any).matching(identifier: "Camera unavailable").firstMatch
+            let settings = app.buttons["Open camera settings"]
+            try waitUntil("Camera recovery control") { unavailable.exists || settings.exists }
+        } else if notice.waitForExistence(timeout: 2) {
+            try expect(notice.staticTexts.matching(camera).firstMatch, "Camera recovery message")
+            try tap(notice.buttons["OK"], "Dismiss camera recovery")
+        }
+    }
+
+    @MainActor
+    func testInteractiveClipPaging() throws {
+        try startStudioSession()
+        try tap(app.buttons["Clips"], "Open clips")
+        try tap(app.buttons["All"], "Chronological clips")
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "clip.card."))
+        try expect(cards.element(boundBy: 2), "Three adjacent clips")
+        let gift = app.buttons["Send a gift"]
+        XCTAssertFalse(gift.exists, "The clip grid must not offer gifts.")
+        let captions = (0..<3).map { index in
+            cards.element(boundBy: index).label.replacingOccurrences(of: "Watch clip: ", with: "")
+                .components(separatedBy: ", ").dropLast().joined(separator: ", ")
+        }
+        let surface = app.buttons["player.surface"]
+        func check(_ caption: String) throws {
+            try waitUntil("Settled on " + caption, timeout: 12) { surface.value as? String == caption }
+        }
+        func drag(from: CGFloat, to: CGFloat, speed: CGFloat, hold: TimeInterval) {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: from))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: to))
+            start.press(forDuration: 0.06, thenDragTo: end, withVelocity: XCUIGestureVelocity(rawValue: speed),
+                        thenHoldForDuration: hold)
+        }
+
+        try tap(cards.firstMatch, "Play the first clip")
+        try check(captions[0])
+        let elapsed = app.staticTexts["player.elapsed"]
+        try waitUntil("Playback to start", timeout: 25) { elapsed.exists && elapsed.label != "0:00" }
+        try tap(app.buttons["player.toggle"], "Pause the first clip")
+        let pausedAt = elapsed.label
+        try tap(app.buttons["Mute"], "Mute before changing clips")
+        attach("SwipeStart")
+        drag(from: 0.64, to: 0.54, speed: 180, hold: 0.4)
+        try check(captions[0])
+        XCTAssertEqual(elapsed.label, pausedAt)
+        XCTAssertEqual(app.buttons["player.toggle"].label, "Play")
+        drag(from: 0.68, to: 0.24, speed: 210, hold: 0.5)
+        try check(captions[1])
+        attach("SwipeEnd")
+        try expect(app.buttons["Unmute"], "Keep mute across clips")
+        try waitUntil("Incoming video to play", timeout: 25) { elapsed.exists && elapsed.label != "0:00" }
+
+        drag(from: 0.30, to: 0.77, speed: 450, hold: 0)
+        try check(captions[0])
+        drag(from: 0.67, to: 0.27, speed: 850, hold: 0)
+        drag(from: 0.67, to: 0.27, speed: 850, hold: 0)
+        try check(captions[2])
+        try tap(app.buttons["Clip options"], "Open clip navigation")
+        let previous = app.buttons["Previous Clip"].firstMatch
+        try expect(previous, "Previous clip menu action")
+        let target = previous.frame
+        XCTAssertTrue(app.frame.contains(CGPoint(x: target.midX, y: target.midY)))
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: target.midX, dy: target.midY)).tap()
+        try check(captions[1])
+        try tap(app.buttons["player.details"], "Open the current work")
+        try expect(app.staticTexts["Discussion"], "Work discussion")
+        XCTAssertFalse(gift.exists, "Clip details must not offer gifts.")
+        try back()
+        try check(captions[1])
+        try tap(app.buttons["player.comments"], "Open the current clip discussion")
+        try expect(app.staticTexts["Comments"], "Current discussion")
+        XCTAssertFalse(gift.exists, "Clip discussions must not offer gifts.")
+        try tap(app.buttons["Close"], "Return from discussion")
+        try check(captions[1])
+        drag(from: 0.30, to: 0.77, speed: 520, hold: 0)
+        try check(captions[0])
+        drag(from: 0.30, to: 0.77, speed: 520, hold: 0)
+        try waitUntil("Wrap to the last clip") {
+            guard let caption = surface.value as? String else { return false }
+            return !captions.contains(caption)
+        }
+        drag(from: 0.67, to: 0.27, speed: 520, hold: 0)
+        try check(captions[0])
+        try tap(app.buttons["Close player"], "Return to clips")
+        try expect(cards.firstMatch, "Original clip grid")
+        let editorialClip = app.buttons["clip.card.43000000-0000-4000-8000-000000000001"]
+        try revealAndTap(editorialClip, "Play Gigi Studio’s published Footwork Exchange")
+        try check("Footwork Exchange")
+        try expect(app.buttons["player.comments"], "Visible clip controls")
+        XCTAssertFalse(gift.exists, "Another creator’s published clip must not offer gifts.")
+        try tap(app.buttons["player.report"], "Open clip reporting")
+        try expect(app.staticTexts["Report Work"], "Report sheet for the current clip")
+        try tap(app.buttons["Cancel"], "Dismiss without reporting")
+        try check("Footwork Exchange")
+    }
+
+    @MainActor
+    func testCommunityPortraitsAcrossTabs() throws {
+        try startStudioSession()
+        try capturePage("PortraitHome")
+        let author = app.buttons["clip.author.5e9c4a4d-6cb6-5c45-95ed-9980b7ecc163"]
+        try reveal(author, "Aria’s tutorial credit on Home")
+        XCTAssertEqual(author.label, "View Aria Vale profile")
+        try capturePage("PortraitHomeTutorial")
+
+        try tap(app.buttons["Clips"], "Open short videos")
+        try tap(app.buttons["All"], "Show all clips")
+        let blairClip = app.buttons["clip.author.2dedef03-a505-5242-beb7-37837b213086"]
+        try reveal(blairClip, "Blair’s clip portrait")
+        XCTAssertEqual(blairClip.label, "View Blair Ellis profile")
+        try capturePage("PortraitClips")
+
+        try tap(app.buttons["Messages"], "Open conversations")
+        let blairContact = app.buttons["Message Blair Ellis"]
+        try expect(blairContact, "Blair in recent contacts")
+        try expect(app.buttons["View Blair Ellis profile"], "Blair’s conversation row portrait")
+        try capturePage("PortraitInbox")
+        try tap(blairContact, "Open the existing Blair Ellis conversation")
+        try expect(app.staticTexts["I saved your studio loop. Was the lift on seven?"], "Blair’s conversation")
+        try capturePage("PortraitChat")
+        try back()
+
+        try tap(app.buttons["Home"], "Return to dancer search")
+        let search = app.buttons["home.search"]
+        try revealAndTap(search, "Open dancer search")
+        let field = app.textFields["Search dancers, clips, and challenges"]
+        try enter("\n", into: field, name: "Show the full dancer directory")
+        let names = ["Aria Vale", "Blair Ellis", "Cleo Lane", "Eden Hart", "Gigi Studio",
+                     "Isla Reed", "Jules Avery", "Nora Wynn", "Tess Monroe"]
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "search.dancer."))
+        var portraits: [String: [UInt8]] = [:]
+        func capturePortrait(_ row: XCUIElement, named name: String) throws {
+            try reveal(row, "Directory portrait for " + name)
+            let viewport = CGRect(x: 0, y: 75, width: app.frame.width,
+                                  height: app.buttons["Home"].frame.minY - 80)
+            for _ in 0..<5 where !viewport.contains(row.frame) {
+                let dragDown = row.frame.minY < viewport.minY
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.52))
+                let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: dragDown ? 0.71 : 0.33))
+                start.press(forDuration: 0.08, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+            }
+            XCTAssertTrue(viewport.contains(row.frame), "The full directory portrait should be above the tab bar.")
+            let image = try XCTUnwrap(row.screenshot().image.cgImage)
+            let side = CGFloat(image.height)
+            let portrait = try XCTUnwrap(image.cropping(to: CGRect(x: 0, y: 0, width: side, height: side)))
+            let center = try XCTUnwrap(portrait.cropping(to: CGRect(x: side / 4, y: side / 4, width: side / 2, height: side / 2)))
+            var samples = [UInt8](repeating: 0, count: 64)
+            try samples.withUnsafeMutableBytes { buffer in
+                let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: 8, height: 8,
+                                                     bitsPerComponent: 8, bytesPerRow: 8,
+                                                     space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+                context.interpolationQuality = .high
+                context.draw(center, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+            }
+            for (other, otherSamples) in portraits {
+                let difference = zip(samples, otherSamples).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+                XCTAssertGreaterThan(difference / samples.count, 8, "The portraits for \(name) and \(other) look identical.")
+            }
+            portraits[name] = samples
+            let attachment = XCTAttachment(image: UIImage(cgImage: portrait))
+            attachment.name = "DirectoryPortrait-" + name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        for name in names {
+            let row = rows.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
+            try capturePortrait(row, named: name)
+        }
+        let environment = ProcessInfo.processInfo.environment
+        if let member = environment["GIGI_PORTRAIT_REVIEW_MEMBER_ID"] ?? environment["TEST_RUNNER_GIGI_PORTRAIT_REVIEW_MEMBER_ID"] {
+            try capturePortrait(app.buttons["search.dancer." + member], named: "Member")
+        }
+    }
+
+    @MainActor
+    func testStudioPublisherProfile() throws {
+        try startStudioSession()
+        try tap(app.buttons["home.search"], "Search for the publisher")
+        let search = app.textFields["Search dancers, clips, and challenges"]
+        try enter("gigi_studio", into: search, name: "Publisher handle")
+        let publisher = app.buttons["search.dancer.41000000-0000-4000-8000-000000000001"]
+        try tap(publisher, "Open the Gigi Studio profile")
+        try expect(app.staticTexts["@gigi_studio"], "Publisher handle")
+        try expect(app.staticTexts["Gigi Studio"], "Publisher name")
+        try expect(app.buttons["Videos"], "Publisher video collection")
+        try capturePage("StudioPublisherProfile")
+
+        let videoAuthor = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "clip.author.")).firstMatch
+        try reveal(videoAuthor, "Author avatar on the publisher’s video")
+        XCTAssertEqual(videoAuthor.label, "View Gigi Studio profile")
+    }
+
+    @MainActor
+    func testStudioProfileDisplayEdges() throws {
+        try startStudioSession()
+        let profile = app.buttons["Profile"]
+        try tap(profile, "Open own profile")
+        if !app.buttons["Settings"].waitForExistence(timeout: 2) {
+            DevicePrompts.dismissPasswordSave(in: app)
+            try tap(profile, "Open profile after the password prompt")
+        }
+        try expect(app.staticTexts["@aria.vale"], "Preview account identity")
+        let blockedAccounts = app.buttons["Blocked Accounts"]
+        let language = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Language")).firstMatch
+        XCTAssertFalse(blockedAccounts.exists)
+        XCTAssertFalse(language.exists)
+        let checkIn = app.buttons["Daily check-in"]
+        let videos = app.buttons["Videos"]
+        try expect(walletShortcut, "Wallet card")
+        try expect(checkIn, "Check-in card")
+        let walletFrame = walletShortcut.frame
+        let checkInFrame = checkIn.frame
+        XCTAssertEqual(walletFrame.minY, checkInFrame.minY, accuracy: 1, "Both shortcuts should start on the same row.")
+        XCTAssertEqual(walletFrame.width, checkInFrame.width, accuracy: 1, "The shortcuts should have equal widths.")
+        XCTAssertEqual(walletFrame.height, checkInFrame.height, accuracy: 1, "The shortcuts should have equal heights.")
+        XCTAssertLessThanOrEqual(walletFrame.maxX, checkInFrame.minX, "Wallet should sit to the left of Check-in.")
+        XCTAssertFalse(app.buttons["Backpack"].exists)
+        try expect(videos, "Profile video collection")
+        let gap = videos.frame.minY - max(walletFrame.maxY, checkInFrame.maxY)
+        XCTAssertGreaterThanOrEqual(gap, 0)
+        XCTAssertLessThan(gap, 44, "The collection tabs should follow the cards without an empty row.")
+        try capturePage("StudioProfile")
+        try verifyArtworkEdge(atBottom: false, minimumBrightness: 12)
+        try tap(app.buttons["Settings"], "Open profile settings")
+        try expect(blockedAccounts, "Blocked accounts in Settings")
+        try expect(language, "Language in Settings")
+        try back()
+        try revealAndTap(walletShortcut, "Open the wallet shortcut")
+        try expect(app.buttons["wallet.pack.400"], "Wallet coin packs")
+        try back()
+        try revealAndTap(checkIn, "Open the check-in shortcut")
+        try expect(app.navigationBars["Daily Check-In"], "Check-in calendar")
+        try back()
+
+        try tap(app.buttons["Clips"], "Open short videos")
+        for filter in ["All", "Popular"] {
+            try checkClipCover(filter: filter)
+        }
+    }
+
+    @MainActor
+    func testSettingsAccountActions() throws {
+        try startStudioSession()
+        let profile = app.buttons["Profile"]
+        let settings = app.buttons["Settings"]
+        try tap(profile, "Open own profile")
+        if !settings.waitForExistence(timeout: 2) {
+            DevicePrompts.dismissPasswordSave(in: app)
+            try tap(profile, "Open profile after the password prompt")
+        }
+        try tap(settings, "Open settings")
+        let notifications = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Notifications")).firstMatch
+        let delete = app.buttons["Delete Account"]
+        let logout = app.buttons["Log Out"]
+        try expect(notifications, "Last preference row")
+        try expect(delete, "Account deletion action")
+        try expect(logout, "Sign-out action")
+        let lastRow = notifications.frame
+        XCTAssertEqual(logout.frame.minY - lastRow.maxY, 24, accuracy: 1)
+        XCTAssertEqual(delete.frame.minY - logout.frame.maxY, 10, accuracy: 1)
+        for button in [logout, delete] {
+            XCTAssertTrue(button.isHittable)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+            XCTAssertLessThan(button.frame.width, lastRow.width * 0.85)
+            XCTAssertEqual(button.frame.midX, lastRow.midX, accuracy: 1)
+        }
+        try capturePage("SettingsAccountActions")
+
+        for (button, title) in [(logout, "Log out of Gigi?"), (delete, "Delete your account?")] {
+            try tap(button, "Open " + title)
+            let alert = app.alerts[title]
+            try expect(alert, "Account confirmation")
+            try tap(alert.buttons["Cancel"], "Cancel the account action")
+            try waitUntil("Return to settings") { !alert.exists && notifications.isHittable }
+        }
+    }
+
+    @MainActor private func checkClipCover(filter: String) throws {
+        let selector = app.buttons[filter]
+        try revealAndTap(selector, "Show " + filter + " clips")
+        let avatar: XCUIElement
+        let knownClip = "2dedef03-a505-5242-beb7-37837b213086"
+        if filter == "All" {
+            avatar = app.buttons["clip.author." + knownClip]
+        } else {
+            avatar = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "clip.author.")).firstMatch
+        }
+        try reveal(avatar, "Clip author in " + filter)
+        let id = String(avatar.identifier.dropFirst("clip.author.".count))
+        let cover = app.buttons["clip.card." + id]
+        let name = String(avatar.label.dropFirst("View ".count).dropLast(" profile".count))
+        let caption = cover.label.replacingOccurrences(of: "Watch clip: ", with: "")
+            .components(separatedBy: ", ").dropLast().joined(separator: ", ")
+        if filter == "All" {
+            XCTAssertEqual(name, "Blair Ellis")
+            XCTAssertEqual(caption, "Float the last count")
+            attach("ClipCover")
+        }
+        XCTAssertGreaterThanOrEqual(avatar.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(avatar.frame.height, 44)
+        avatar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        try expect(app.staticTexts[name], "Selected creator profile")
+        if filter == "All" { try expect(app.staticTexts["@blair.ellis"], "Matching clip creator") }
+        XCTAssertFalse(app.buttons["player.surface"].exists)
+        try tap(app.buttons["Back"].firstMatch, "Return directly from the creator to " + filter)
+        try expect(cover, "Restored clip grid")
+        XCTAssertTrue(selector.isSelected)
+
+        try reveal(cover, "Video cover")
+        cover.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let surface = app.buttons["player.surface"]
+        try waitUntil("Playback of " + caption, timeout: 15) { surface.value as? String == caption }
+        try tap(app.buttons["Close player"], "Return to the clip grid")
+        try expect(avatar, "Restored author button")
+        XCTAssertTrue(selector.isSelected)
+    }
+
+    @MainActor
+    func testFullscreenSecondaryRoutes() throws {
+        try startStudioSession()
+        try tap(app.buttons["Profile"], "Open own profile")
+        try revealAndTap(app.buttons["Edit"], "Open profile editor")
+        try expect(app.navigationBars["Edit Profile"], "Profile editor")
+        try capturePage("EdgeEditor")
+        try back()
+
+        let followers = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Followers")).firstMatch
+        try revealAndTap(followers, "Followers")
+        try expect(app.navigationBars["Followers"], "Followers list")
+        try capturePage("EdgeFollowers")
+        try back()
+        try revealAndTap(app.buttons["Settings"], "Open settings")
+        try expect(app.buttons["Delete Account"], "Account settings")
+        try capturePage("EdgeSettings")
+        for title in ["Blocked Accounts", "Language"] {
+            let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+            try tap(item, title)
+            try expect(app.navigationBars[title], title)
+            try capturePage(title)
+            try back()
+        }
+        try back()
+        try revealAndTap(app.buttons["Daily check-in"], "Open check-in")
+        try expect(app.navigationBars["Daily Check-In"], "Check-in calendar")
+        try capturePage("EdgeCheckIn")
+        try back()
+        let wallet = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "My Wallet")).firstMatch
+        try revealAndTap(wallet, "Open wallet")
+        try expect(app.buttons["wallet.pack.400"], "Coin grid")
+        try capturePage("EdgeWallet")
+        try tap(app.buttons["Activity"], "Open activity")
+        try expect(app.navigationBars["Recent Coin Activity"], "Wallet activity")
+        try capturePage("EdgeActivity")
+        try tap(app.buttons["Done"], "Close activity")
+        try back()
+
+        try tap(app.buttons["Home"], "Home")
+        try tap(app.buttons["View Blair Ellis"], "Open creator profile")
+        try tap(app.buttons["More actions"], "Creator actions")
+        try capturePage("EdgeProfileActions")
+        try tap(app.buttons["Report"], "Read report categories")
+        try expect(app.staticTexts["Report Type"], "Report categories")
+        try capturePage("EdgeReport")
+        try tap(app.buttons["Close"], "Close without reporting")
+        try tap(app.buttons["Back"].firstMatch, "Return to Home")
+        try revealAndTap(app.buttons["Play Bounce from the shoulders"], "Open a landscape tutorial")
+        let elapsed = app.staticTexts["player.elapsed"]
+        try expect(elapsed, "Landscape player")
+        try waitUntil("Landscape video to advance", timeout: 25) {
+            elapsed.exists && !elapsed.label.isEmpty && elapsed.label != "0:00"
+        }
+        try tap(app.buttons["player.toggle"], "Pause the landscape performance")
+        try capturePage("EdgeLandscape")
+        try tap(app.buttons["Aria Vale"], "Open creator card")
+        try expect(app.buttons["View Profile"], "Creator card")
+        try capturePage("EdgeCreatorCard")
+        try tap(app.buttons["Close"], "Close creator card")
+        try tap(app.buttons["player.details"], "Open work details")
+        try expect(app.staticTexts["Discussion"], "Work discussion")
+        try capturePage("EdgeWork")
+        try back()
+        try tap(app.buttons["Close player"], "Close landscape player")
+        try tap(app.buttons["Profile"], "Return to profile")
+    }
+
+    @MainActor private func signOutStudioForJourney() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["GIGI_STUDIO_PREVIEW_PASSWORD"] != nil || environment["TEST_RUNNER_GIGI_STUDIO_PREVIEW_PASSWORD"] != nil else { return }
+        try startStudioSession()
+        try tap(app.buttons["Profile"], "Preview profile")
+        try expect(app.staticTexts["@aria.vale"], "Studio preview identity")
+        try revealAndTap(app.buttons["Settings"], "Open settings")
+        try tap(app.buttons["Log Out"], "Switch to the temporary journey account")
+        try tap(app.alerts.buttons["Log Out"], "Confirm logout")
+        try expect(app.textFields["auth.email"], "Signed-out account entry")
+    }
+
+    @MainActor private func startStudioSession() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let password = env["GIGI_STUDIO_PREVIEW_PASSWORD"] ?? env["TEST_RUNNER_GIGI_STUDIO_PREVIEW_PASSWORD"] else {
+            throw XCTSkip("This walkthrough requires the owner's Gigi Studio preview account.")
+        }
+        continueAfterFailure = false
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
+        DevicePrompts.enterWelcome(in: app)
+        DevicePrompts.finishExpiredSession(in: app)
+        let email = app.textFields["auth.email"]
+        if !email.waitForExistence(timeout: 4) {
+            let profile = app.buttons["Profile"]
+            try expect(profile, "Active session", timeout: 20)
+            try waitUntil("Active session to accept input", timeout: 20) {
+                if profile.isHittable { return true }
+                DevicePrompts.dismissPasswordSave(in: self.app)
+                return false
+            }
+            try tap(profile, "Identify the current simulator session")
+            if app.staticTexts["@aria.vale"].waitForExistence(timeout: 5) {
+                try tap(app.buttons["Home"], "Return to Home")
+            } else {
+                try revealAndTap(app.buttons["Settings"], "Open settings to switch preview accounts")
+                try revealAndTap(app.buttons["Log Out"], "Switch to the studio account")
+                try tap(app.alerts.buttons["Log Out"], "Confirm account switch")
+                try expect(email, "Signed-out account entry")
+            }
+        }
+        if email.exists {
+            let autoFillWasEnabled = try DevicePrompts.setLabAutoFill(false)
+            addTeardownBlock { @MainActor in
+                if autoFillWasEnabled { try DevicePrompts.setLabAutoFill(true) }
+            }
+            app.activate()
+            try enter("gigi.studio.aria.vale@example.com", into: email, name: "Studio email")
+            try enter(password, into: app.secureTextFields["auth.password"], name: "Studio password")
+            try revealAndTap(app.buttons["Accept the Terms of Use and Privacy Policy"], "Agreement consent")
+            try revealAndTap(app.buttons["auth.submit"], "Studio sign-in")
+        }
+        try expect(app.buttons["Create a post"], "Studio home", timeout: 45)
+        let recommendation = app.buttons["View Blair Ellis"]
+        try expect(recommendation, "Recommended dancer")
+        try waitUntil("Studio home to accept input", timeout: 25) {
+            if recommendation.isHittable { return true }
+            DevicePrompts.dismissPasswordSave(in: self.app)
+            return false
+        }
+    }
+
+    @MainActor private func capturePage(_ name: String) throws {
+        var quietSince: TimeInterval?
+        try waitUntil("Visible artwork to finish loading", timeout: 28) {
+            let loading = self.app.activityIndicators.allElementsBoundByIndex.contains { $0.isHittable }
+            if loading { quietSince = nil; return false }
+            let now = ProcessInfo.processInfo.systemUptime
+            if let quietSince { return now - quietSince >= 1.2 }
+            quietSince = now
+            return false
+        }
+        if app.alerts.firstMatch.exists {
+            attach(name + "Alert")
+            throw JourneyIssue("An unexpected alert interrupted the capture of " + name + ".")
+        }
+        attach(name)
+    }
+
+    @MainActor private func verifyArtworkEdge(atBottom: Bool, minimumBrightness: UInt8) throws {
+        let image = try XCTUnwrap(app.screenshot().image.cgImage)
+        // Sample a clean strip away from display corners and system glyphs.
+        let strip = try XCTUnwrap(image.cropping(to: CGRect(x: image.width / 6, y: atBottom ? image.height - 10 : 2,
+                                                           width: image.width / 12, height: 8)))
+        var brightness: UInt8 = 0
+        try withUnsafeMutableBytes(of: &brightness) { bytes in
+            let context = try XCTUnwrap(CGContext(data: bytes.baseAddress, width: 1, height: 1,
+                                                 bitsPerComponent: 8, bytesPerRow: 1,
+                                                 space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+            context.draw(strip, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        XCTAssertGreaterThan(brightness, minimumBrightness, "The artwork must reach the display edge.")
+    }
+
+    @MainActor private func launchAccountEntry() throws {
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        DevicePrompts.enterWelcome(in: app)
         DevicePrompts.finishExpiredSession(in: app)
         try expect(app.textFields["auth.email"], "Signed-out account entry", timeout: 20)
     }
@@ -136,23 +870,18 @@ final class GigiJourneyTests: XCTestCase {
         return account
     }
 
-    @MainActor private func onboarding() throws {
-        let language = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launchArguments = language + ["-gigi.onboarding.v1", "NO"]
+    @MainActor private func welcome() throws {
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        DevicePrompts.finishExpiredSession(in: app)
-        for (index, title) in ["Find Your Vibe", "Start Dancing Today", "Connect with Dancers"].enumerated() {
-            try expect(app.staticTexts[title], "Onboarding page \(index + 1)")
-            attach("Onboarding0\(index + 1)")
-            try tap(app.buttons[index < 2 ? "Next" : "Get Started"], "Advance onboarding")
-        }
-
-        // Release the argument-domain override before inspecting the normal account entry flow.
-        app.terminate()
-        app.launchArguments = language
-        app.launch()
-        if app.buttons["Skip"].waitForExistence(timeout: 2) { app.buttons["Skip"].tap() }
-        try expect(app.textFields["auth.email"], "Signed-out account entry", timeout: 18)
+        let welcome = app.buttons["entry.welcome"]
+        try expect(welcome, "Welcome screen")
+        try verify(welcome.label == "Welcome to Gigi", "The welcome action must name Gigi.")
+        try capturePage("Welcome")
+        try verifyArtworkEdge(atBottom: false, minimumBrightness: 1)
+        try tap(welcome, "Open sign-in")
+        try expect(app.textFields["auth.email"], "Email sign-in")
+        XCTAssertFalse(app.buttons["Continue with saved account"].exists)
+        XCTAssertFalse(app.buttons["Browse without signing in"].exists)
         attach("SignIn")
     }
 
@@ -178,7 +907,12 @@ final class GigiJourneyTests: XCTestCase {
         try enter(account.email, into: app.textFields["auth.email"], name: "Registration email")
         try enterRegistrationPassword(account.password)
         let consent = app.buttons["Accept the Terms of Use and Privacy Policy"]
-        try revealAndTap(consent, "Agreement consent")
+        if consent.value as? String != "Checked" {
+            try revealAndTap(app.buttons["auth.submit"], "Attempt sign-up before consent")
+            try expect(app.alerts.staticTexts["Read and accept the Terms of Use and Privacy Policy to continue."], "Missing sign-up consent")
+            try tap(app.alerts.buttons["OK"], "Keep the sign-up form")
+            try revealAndTap(consent, "Agreement consent")
+        }
         registrationStarted = true
         try revealAndTap(app.buttons["auth.submit"], "Create the temporary account")
         try expect(app.alerts["Account created"], "Server-acknowledged registration", timeout: 45)
@@ -252,8 +986,7 @@ final class GigiJourneyTests: XCTestCase {
         let search = app.buttons["home.search"]
         let messages = app.buttons["Messages"]
         var readySince: TimeInterval?
-        try waitUntil("Home controls to become interactive", timeout: 16) {
-            DevicePrompts.dismissPasswordSave(in: self.app)
+        try waitUntil("Home controls to become interactive", timeout: 40) {
             let ready = (!needsSearch || (search.exists && search.isHittable)) && messages.exists && messages.isHittable
             if ready {
                 let now = ProcessInfo.processInfo.systemUptime
@@ -261,6 +994,7 @@ final class GigiJourneyTests: XCTestCase {
                 readySince = now
             } else {
                 readySince = nil
+                DevicePrompts.dismissPasswordSave(in: self.app)
             }
             return false
         }
@@ -372,7 +1106,7 @@ final class GigiJourneyTests: XCTestCase {
 
     @MainActor private func profileAndWallet(accountID: UUID) throws {
         try tap(app.buttons["Messages"], "Messages tab")
-        try expect(app.staticTexts["No conversations yet"], "New account inbox")
+        try expect(app.buttons["messages.findDancers"], "New account inbox welcome")
         attach("Messages")
         try tap(app.buttons["Profile"], "Profile tab")
         let expectedHandle = "@dancer_" + accountID.uuidString.lowercased().replacingOccurrences(of: "-", with: "")
@@ -384,13 +1118,13 @@ final class GigiJourneyTests: XCTestCase {
         try back()
         let wallet = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "My Wallet")).firstMatch
         try revealAndTap(wallet, "Wallet")
-        let packs = app.buttons.matching(NSPredicate(format: "label == %@", "Coin pack"))
-        try expect(packs.firstMatch, "Unconfigured wallet slots")
-        try verify(packs.count == 9, "The wallet must expose nine unconfigured slots.")
-        for index in 0..<9 {
-            try verify(!packs.element(boundBy: index).isEnabled, "An unconfigured wallet slot was enabled.")
+        let packs = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "wallet.pack."))
+        try expect(packs.firstMatch, "Coin pack grid")
+        try verify(packs.count == 9, "The wallet must expose nine coin packs.")
+        for amount in [400, 800, 2450, 5150, 10800, 16900, 29400, 42900, 63700] {
+            try expect(app.buttons["wallet.pack.\(amount)"], "Configured coin quantity")
         }
-        try verify(!app.buttons["Continue"].isEnabled, "Purchase was enabled without a configured coin pack.")
+        try verify(!app.buttons["Continue"].isEnabled, "Checkout requires a selected offer.")
         attach("Wallet")
         try back()
         try revealAndTap(app.buttons["Daily check-in"], "Daily check-in")
@@ -400,11 +1134,7 @@ final class GigiJourneyTests: XCTestCase {
         try expect(app.buttons["Claimed"], "Server-acknowledged check-in", timeout: 30)
         attach("DailyCheckInClaimed")
         try back()
-        try revealAndTap(app.buttons["Backpack"], "Backpack")
-        try expect(app.staticTexts["Available Coins"], "Backpack balance")
-        try expect(app.staticTexts["10"], "Claimed coins in the backpack")
-        attach("Backpack")
-        try back()
+        try checkWalletBalance(10)
     }
 
     @MainActor private func submitRecordedClip() throws {
@@ -535,12 +1265,26 @@ final class GigiJourneyTests: XCTestCase {
         try expect(app.staticTexts["Pending"], "Review status on the work")
         attach("PendingWorkDetails")
         try back()
-        try revealAndTap(app.buttons["Backpack"], "Backpack after publishing")
-        try expect(app.staticTexts["0"], "Zero balance after the one-time 10-coin charge")
-        attach("BackpackAfterPosting")
-        try back()
+        try checkWalletBalance(0)
         try revealAndTap(app.buttons["Settings"], "Settings")
         try expect(app.buttons["Delete Account"], "Account settings")
+    }
+
+    @MainActor private var walletShortcut: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "My Wallet")).firstMatch
+    }
+
+    @MainActor private func checkWalletBalance(_ amount: Int) throws {
+        try revealAndTap(walletShortcut, "Open the account wallet")
+        let balance = app.staticTexts["wallet.balance"]
+        try expect(balance, "Wallet balance")
+        let account = app.staticTexts["wallet.accountBalance"]
+        if account.exists {
+            XCTAssertEqual(account.label, "Account balance · \(amount) Coins")
+        } else {
+            XCTAssertEqual(balance.label, String(amount))
+        }
+        try back()
     }
 
     @MainActor private func deleteCurrentAccount() throws {

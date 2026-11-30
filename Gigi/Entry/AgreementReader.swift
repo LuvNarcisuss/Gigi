@@ -31,14 +31,20 @@ struct AgreementReader: View {
 
     var body: some View {
         Group {
-            if let bytes { PDFReader(bytes: bytes, online: online) }
+            if let bytes { PDFReader(bytes: bytes, online: online).ignoresSafeArea(.container, edges: .bottom) }
             else if stopped { Button("Try Again") { retry += 1 } }
             else { ProgressView() }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { Color.white.ignoresSafeArea(.container) }
+        .tint(.black)
         .navigationTitle(document.title).navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.white, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.light, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                ShareLink(item: document.publicURL) { Image(systemName:"square.and.arrow.up") }
+                ShareLink(item: document.publicURL) { Image(systemName:"square.and.arrow.up").foregroundStyle(.black) }
                     .accessibilityLabel("Share " + document.title)
             }
         }
@@ -75,6 +81,7 @@ private struct PDFReader: UIViewRepresentable {
         let view = PDFView()
         view.accessibilityIdentifier = online ? "agreement.online" : "agreement.saved"
         view.autoScales = true
+        view.backgroundColor = .white
         view.displayDirection = .vertical
         view.displayMode = .singlePageContinuous
         view.document = PDFDocument(data: bytes)

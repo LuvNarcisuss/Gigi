@@ -37,10 +37,17 @@ enum DevicePrompts {
     static func dismissPasswordSave(in app: XCUIApplication) {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let later = ["\u{4ee5}\u{540e}", "\u{7a0d}\u{540e}", "Not Now", "Later"]
-        for surface in [app, springboard] {
-            for label in later {
-                let button = surface.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
-                if button.exists && button.isHittable { button.tap(); return }
+        let actions = NSPredicate(format: "label IN %@", later)
+        for surface in [springboard, app] {
+            for button in surface.buttons.matching(actions).allElementsBoundByIndex {
+                guard let snapshot = try? button.snapshot(), !snapshot.frame.isEmpty else { continue }
+                let center = CGPoint(x: snapshot.frame.midX, y: snapshot.frame.midY)
+                let screen = springboard.frame
+                guard screen.contains(center) else { continue }
+                let offset = CGVector(dx: (center.x - screen.minX) / screen.width,
+                                      dy: (center.y - screen.minY) / screen.height)
+                springboard.coordinate(withNormalizedOffset: offset).tap()
+                return
             }
         }
         // A remote Passwords prompt can overlap the app without appearing in either accessibility tree.
@@ -59,7 +66,12 @@ enum DevicePrompts {
         guard lines.contains(where: { line in titles.contains(where: line.0.contains) }) else { return }
         let labels = later.map { $0.replacingOccurrences(of: " ", with: "").lowercased() }
         guard let action = lines.first(where: { labels.contains($0.0) && $0.1.midX < 0.5 }) else { return }
-        app.coordinate(withNormalizedOffset: CGVector(dx: action.1.midX, dy: 1 - action.1.midY)).tap()
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: action.1.midX, dy: 1 - action.1.midY)).tap()
+    }
+
+    static func enterWelcome(in app: XCUIApplication) {
+        let welcome = app.buttons["entry.welcome"]
+        if welcome.waitForExistence(timeout: 10) { welcome.tap() }
     }
 
     static func finishExpiredSession(in app: XCUIApplication) {

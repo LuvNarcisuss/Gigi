@@ -1,0 +1,28 @@
+{
+  "scope": "Gigi hosted database transaction using authenticated-role application RPCs and isolated temporary fixtures",
+  "checks": [
+    "Confirmed account without a consent claim had no profile or wallet before first acceptance",
+    "First consent created one matching profile and zero-balance wallet per account",
+    "Repeated consent preserved the edited name, balance and check-in state",
+    "Like, save and comment were visible to the work author",
+    "Repeated comment ID created one visible comment",
+    "Unlike, comment deletion and unsave restored counts",
+    "Unblocking first kept the reported work and retained save hidden",
+    "Withdrawing first kept the blocked author's work and retained save hidden",
+    "Final undo restored the approved work and its original saved membership in both orders",
+    "The author retained visibility of their own work",
+    "Both cycles retained eight operator events before rollback"
+  ],
+  "postRollbackCounts": {
+    "fixture_auth_users": 0,
+    "fixture_profiles": 0,
+    "fixture_wallets": 0,
+    "fixture_works": 0,
+    "fixture_comments": 0,
+    "fixture_reactions": 0,
+    "fixture_ledger": 0,
+    "fixture_reports": 0,
+    "fixture_blocks": 0,
+    "fixture_audit_rows": 0
+  }
+}

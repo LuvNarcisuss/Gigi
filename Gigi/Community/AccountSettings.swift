@@ -179,23 +179,18 @@ struct CommunitySettings: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
-                Button { app.open(.community(.members(.blocked))) } label: { row("Blocked Accounts") }
-                Button { app.open(.privacy) } label: { row("Privacy Policy") }
-                Button { app.open(.terms) } label: { row("Terms of Use") }
-                Button { confirmation = .delete } label: { row("Delete Account") }
-                Button { confirmation = .logout } label: { row("Log Out") }
-                Button { app.open(.community(.language)) } label: { row("Language", detail: "English") }
-                Button { changeNotifications() } label: {
-                    HStack {
-                        Text("Notifications")
-                        Spacer()
-                        Text(notificationLabel).foregroundStyle(.white.opacity(0.7))
-                        Image(systemName: "chevron.right").font(.caption)
-                    }.profileField()
+            VStack(spacing: 24) {
+                preferences
+                VStack(spacing: 10) {
+                    accountButton(.logout)
+                    accountButton(.delete)
                 }
-            }.padding(16)
+                .frame(maxWidth: 228)
+                .padding(.horizontal, 20)
+            }
+            .padding(16)
         }
+        .scrollBounceBehavior(.basedOnSize)
         .buttonStyle(.plain).communityPage("Settings")
         .task(id: phase) {
             if phase == .active { notifications = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
@@ -210,6 +205,37 @@ struct CommunitySettings: View {
                 Alert(title: Text("Log out of Gigi?"),
                       primaryButton: .default(Text("Log Out")) { app.logout() }, secondaryButton: .cancel())
             }
+        }
+    }
+
+    private var preferences: some View {
+        VStack(spacing: 12) {
+            Button { app.open(.community(.reports)) } label: { row("Reported Items") }
+            Button { app.open(.community(.members(.blocked))) } label: { row("Blocked Accounts") }
+            Button { app.open(.privacy) } label: { row("Privacy Policy") }
+            Button { app.open(.terms) } label: { row("Terms of Use") }
+            Button { app.open(.community(.language)) } label: { row("Language", detail: "English") }
+            Button { changeNotifications() } label: {
+                HStack {
+                    Text("Notifications")
+                    Spacer()
+                    Text(notificationLabel).foregroundStyle(.white.opacity(0.7))
+                    Image(systemName: "chevron.right").font(.caption)
+                }.profileField()
+            }
+        }
+    }
+
+    private func accountButton(_ action: AccountAction) -> some View {
+        let tint: Color = action == .delete ? Color(uiColor: .systemRed) : .white
+        return Button { confirmation = action } label: {
+            Text(action.rawValue).font(.body.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .foregroundStyle(tint)
+                .background(tint.opacity(0.14), in: Capsule())
+                .contentShape(Capsule())
         }
     }
 
@@ -240,6 +266,41 @@ struct CommunitySettings: View {
             }
         } else if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
             openURL(url) { opened in if !opened { app.fail("Notification settings could not be opened.") } }
+        }
+    }
+}
+
+struct ReportedItemsScreen: View {
+    @EnvironmentObject private var app: GigiStore
+    @State private var selected: ReportedItem?
+
+    var body: some View {
+        ScrollView {
+            let reports = app.data.reports ?? []
+            if reports.isEmpty { CommunityEmpty(title: "No reported items") }
+            LazyVStack(spacing: 12) {
+                ForEach(reports) { item in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(item.kind.capitalized).font(.caption).foregroundStyle(Palette.mint)
+                            Text(item.title).font(.headline)
+                            Text(item.reason).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button { selected = item } label: {
+                            Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44)
+                        }.accessibilityLabel("Withdraw report")
+                    }
+                    .padding(12).background(CommunityStyle.panel, in: RoundedRectangle(cornerRadius: 10))
+                    .contextMenu { Button("Withdraw Report") { selected = item } }
+                }
+            }.padding()
+        }
+        .communityPage("Reported Items")
+        .confirmationDialog("Withdraw this report?", isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } }),
+                            titleVisibility: .visible, presenting: selected) { item in
+            Button("Withdraw Report") { app.perform("withdrawReport", ["id": item.target, "kind": item.kind]) }
+            Button("Cancel", role: .cancel) {}
         }
     }
 }

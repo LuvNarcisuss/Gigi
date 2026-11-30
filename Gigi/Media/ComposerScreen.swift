@@ -4,9 +4,9 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-private enum ComposerPanel: String, Identifiable {
-    case camera, library, preview
-    var id: String { rawValue }
+private enum ComposerPanel: Hashable, Identifiable {
+    case camera, library, preview(URL)
+    var id: Self { self }
 }
 
 struct ComposerScreen: View {
@@ -24,7 +24,6 @@ struct ComposerScreen: View {
     @State private var confirmUnlock = false
     @State private var needCoins = false
     @State private var submitted = false
-    @State private var previewURL: URL?
     @State private var frameSelection = 0.0
     @State private var permissionDenied = false
     @State private var status = ""
@@ -113,12 +112,12 @@ struct ComposerScreen: View {
         }
         .navigationBarBackButtonHidden(busy || submitted)
         .task(id: app.userID) { restore() }
-        .sheet(item: $panel) { panel in
+        .fullScreenCover(item: $panel) { panel in
             switch panel {
             case .library: DanceLibraryPicker(videoOnly: draft.challengeID != nil, result: receive)
             case .camera: DanceCamera(result: receive).ignoresSafeArea()
-            case .preview:
-                if let previewURL { DancePreview(url: previewURL, kind: draft.kind, start: draft.trimStart, end: draft.trimEnd) }
+            case .preview(let url):
+                DancePreview(url: url, kind: draft.kind, start: draft.trimStart, end: draft.trimEnd)
             }
         }
         .confirmationDialog("Choose Media", isPresented: $choosing, titleVisibility: .visible) {
@@ -340,10 +339,10 @@ struct ComposerScreen: View {
 
     private func preview() {
         guard !busy else { return }
-        if let source = library?.url(draft.file) { previewURL = source; panel = .preview; return }
+        if let source = library?.url(draft.file) { panel = .preview(source); return }
         guard let reference = draft.mediaReference else { return }
         Task {
-            do { previewURL = try await app.mediaURL(reference); panel = .preview }
+            do { panel = .preview(try await app.mediaURL(reference)) }
             catch { app.present(error) }
         }
     }
@@ -453,18 +452,29 @@ private struct DancePreview: View {
     @State private var player: AVPlayer?
 
     var body: some View {
-        VStack {
-            HStack { Text("Preview").font(.headline); Spacer(); Button("Done") { dismiss() }.frame(minHeight: 44) }.padding(.horizontal, 16)
-            if kind == "video" {
-                VideoPlayer(player: player)
-            } else if url.isFileURL, let image = UIImage(contentsOfFile: url.path) {
-                Image(uiImage: image).resizable().scaledToFit()
-            } else {
-                AsyncImage(url: url) { image in image.resizable().scaledToFit() } placeholder: { ProgressView() }
+        ZStack(alignment: .top) {
+            GeometryReader { viewport in
+                Group {
+                    if kind == "video" {
+                        PreviewPlayer(player: player)
+                    } else if url.isFileURL, let image = UIImage(contentsOfFile: url.path) {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { ProgressView() }
+                    }
+                }
+                .frame(width: viewport.size.width, height: viewport.size.height).clipped()
             }
-            Spacer(minLength: 0)
+            .ignoresSafeArea(.container)
+            HStack {
+                Text("Preview").font(.headline)
+                Spacer()
+                Button("Done") { dismiss() }.frame(minHeight: 44)
+            }
+            .padding(.horizontal, 16)
+            .background(.ultraThinMaterial)
         }
-        .background(Color.black).foregroundStyle(.white)
+        .foregroundStyle(.white)
         .task(id: url) {
             if kind == "video" {
                 let asset = AVURLAsset(url: url)
@@ -488,5 +498,20 @@ private struct DancePreview: View {
         }
         .onChange(of: phase) { _, next in if next != .active { player?.pause() } }
         .onDisappear { player?.pause(); player = nil }
+    }
+}
+
+private struct PreviewPlayer: UIViewControllerRepresentable {
+    let player: AVPlayer?
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controller = AVPlayerViewController()
+        controller.videoGravity = .resizeAspectFill
+        controller.player = player
+        return controller
+    }
+
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        if controller.player !== player { controller.player = player }
     }
 }

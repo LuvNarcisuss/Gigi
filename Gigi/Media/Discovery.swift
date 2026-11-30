@@ -9,6 +9,11 @@ extension CommunitySnapshot {
         dancers.first { $0.id == id && !blocked.contains(id) }
     }
 
+    func suggestedDancers(for viewer: String?) -> [Dancer] {
+        let candidates = dancers.filter { $0.id != viewer && !blocked.contains($0.id) && $0.portrait != nil }
+        return candidates.filter { !$0.isStudioPublisher } + candidates.filter(\.isStudioPublisher)
+    }
+
     func clips(popular: Bool) -> [Work] {
         let videos = discoverableWorks.filter { $0.kind == "video" }
         if popular {
@@ -72,7 +77,7 @@ struct HomeScreen: View {
     @FocusState private var searchFocus: Bool
 
     private var suggested: [Dancer] {
-        app.data.dancers.filter { $0.id != app.userID && !app.data.blocked.contains($0.id) }
+        app.data.suggestedDancers(for: app.userID)
     }
 
     var body: some View {
@@ -107,13 +112,11 @@ struct HomeScreen: View {
                     } else {
                         ScrollView(.horizontal) {
                             HStack(alignment: .top, spacing: 12) {
-                                ForEach(suggested) { dancer in
+                                ForEach(app.ordered(suggested, list: "suggested", tab: 0, id: \.id)) { dancer in
                                     VStack(spacing: 4) {
                                         ZStack(alignment: .bottom) {
                                             Button { app.open(.creator(dancer.id)) } label: {
-                                                Artwork(dancer.avatar).frame(width: 80, height: 80).clipped()
-                                                    .overlay { RoundedRectangle(cornerRadius: 9).stroke(.white, lineWidth: 1) }
-                                                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                                                CommunityAvatar(dancer: dancer, size: 80, square: true)
                                             }
                                             .padding(.bottom, 8).accessibilityLabel("View \(dancer.name)")
                                             DanceAssetButton(image: app.data.following.contains(dancer.id) ? "followCheck" : "followPlus",
@@ -131,13 +134,13 @@ struct HomeScreen: View {
                     DanceTitle("Tutorials")
                     let tutorials = app.data.discoverableWorks.filter { $0.tutorial && $0.kind == "video" }
                     if tutorials.isEmpty { CommunityEmpty(title: "No tutorials available yet.") }
-                    ForEach(tutorials) { work in TutorialCard(work: work) }
+                    ForEach(app.ordered(tutorials, list: "tutorials", tab: 0, id: \.id)) { work in TutorialCard(work: work) }
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 24)
         }
         .background(Color.black).foregroundStyle(.white).buttonStyle(.plain)
-        .refreshable { await app.refresh() }
+        .refreshable { await app.refresh(reorderLists: true) }
         .fullScreenCover(item: $joining, onDismiss: {
             if let id = confirmedChallenge {
                 confirmedChallenge = nil
@@ -263,14 +266,20 @@ private struct DiscoveryResults: View {
         Group {
             DanceTitle("Dancers")
             if dancers.isEmpty { Text("No matching dancers.").foregroundStyle(.secondary) }
-            ForEach(dancers) { dancer in
+            ForEach(app.ordered(dancers, list: "search-dancers", tab: 0, id: \.id)) { dancer in
                 Button { app.open(.creator(dancer.id)) } label: {
-                    HStack { CommunityAvatar(dancer: dancer); Text(dancer.name); Spacer(); Text(dancer.handle).font(.caption) }
-                }
+                    HStack {
+                        CommunityAvatar(dancer: dancer)
+                        Text(dancer.name)
+                        Spacer()
+                        Text(dancer.handle).font(.caption)
+                    }
+                    .contentShape(Rectangle())
+                }.accessibilityIdentifier("search.dancer." + dancer.id)
             }
             DanceTitle("Clips")
             if works.isEmpty { Text("No matching clips.").foregroundStyle(.secondary) }
-            ForEach(works) { work in
+            ForEach(app.ordered(works, list: "search-clips", tab: 0, id: \.id)) { work in
                 Button { app.open(.player(work.id)) } label: {
                     HStack {
                         Artwork(work.cover).frame(width: 64, height: 56).clipped().cornerRadius(8)
@@ -281,7 +290,7 @@ private struct DiscoveryResults: View {
             }
             DanceTitle("Challenges")
             if challenges.isEmpty { Text("No matching challenges.").foregroundStyle(.secondary) }
-            ForEach(challenges) { challenge in
+            ForEach(app.ordered(challenges, list: "search-challenges", tab: 0, id: \.id)) { challenge in
                 Button { app.open(.challenge(challenge.id)) } label: {
                     HStack { Text(challenge.title); Spacer(); Image(systemName: "chevron.right") }.frame(minHeight: 44)
                 }
@@ -304,10 +313,16 @@ struct TutorialCard: View {
             }.accessibilityLabel("Play \(work.caption)")
             HStack(spacing: 6) {
                 Button { app.open(.creator(work.authorID)) } label: {
-                    HStack { CommunityAvatar(dancer: app.data.dancer(work.authorID), size: 27)
+                    HStack {
+                        CommunityAvatar(dancer: app.data.dancer(work.authorID), size: 27)
+                            .allowsHitTesting(false)
                         Text(app.data.dancer(work.authorID)?.name ?? "Dancer").lineLimit(1)
                     }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
                 }
+                .accessibilityLabel("View \(app.data.dancer(work.authorID)?.name ?? "Dancer") profile")
+                .accessibilityIdentifier("clip.author.\(work.id)")
                 Spacer()
                 WorkReaction(work: work, kind: .like)
                 WorkReaction(work: work, kind: .save)
@@ -378,11 +393,11 @@ struct ClipsScreen: View {
                     CommunityEmpty(title: popular ? "No popular clips this week." : "No clips available yet.")
                     if popular { Button("Browse All Clips") { popular = false }.foregroundStyle(Palette.mint) }
                 }
-                WorkGrid(works: works)
+                WorkGrid(works: app.ordered(works, list: "clips-\(popular)", tab: 1, id: \.id))
             }.padding(.horizontal, 14).padding(.bottom, 20)
         }
         .background(Color.black).foregroundStyle(.white).buttonStyle(.plain)
-        .refreshable { await app.refresh() }
+        .refreshable { await app.refresh(reorderLists: true) }
     }
 }
 
@@ -397,7 +412,7 @@ struct WorkGrid: View {
                 Color.clear.aspectRatio(0.70, contentMode: .fit)
                     .overlay {
                         GeometryReader { cell in
-                            ZStack {
+                            ZStack(alignment: .bottomLeading) {
                                 cardArtwork(work, size: cell.size)
                                     .accessibilityHidden(true)
                                     .allowsHitTesting(false)
@@ -408,9 +423,14 @@ struct WorkGrid: View {
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("\(work.kind == "video" ? "Watch clip" : "View photo"): \(work.caption), \(work.style)")
                                 .accessibilityIdentifier("clip.card.\(work.id)")
+                                cardFooter(work)
                             }
                             .frame(width: cell.size.width, height: cell.size.height)
-                            .clipped()
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.84), lineWidth: 1)
+                                    .allowsHitTesting(false).accessibilityHidden(true)
+                            }
                         }
                     }
             }
@@ -426,20 +446,35 @@ struct WorkGrid: View {
                         .padding(.horizontal, 7).padding(.vertical, 4).background(.black.opacity(0.67), in: Capsule()).padding(8)
                 }
             }
-            .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(app.data.dancer(work.authorID)?.name ?? "Dancer").font(.subheadline.bold())
-                    Text(work.style).font(.caption)
-                    HStack(spacing: 5) {
-                        CommunityAvatar(dancer: app.data.dancer(work.authorID), size: 19)
-                        Text(work.kind == "video" ? "Watch Clip" : "View Photo").font(.caption2.bold())
-                    }.padding(4).padding(.trailing, 5).background(.white.opacity(0.22), in: Capsule())
-                }.lineLimit(1).padding(9).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(LinearGradient(colors: [.clear, .black.opacity(0.9)], startPoint: .top, endPoint: .bottom))
-            }
             .foregroundStyle(.white)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.84), lineWidth: 1) }
+    }
+
+    private func cardFooter(_ work: Work) -> some View {
+        let dancer = app.data.dancer(work.authorID)
+        return VStack(alignment: .leading, spacing: 4) {
+            Group {
+                Text(dancer?.name ?? "Dancer").font(.subheadline.bold())
+                Text(work.style).font(.caption)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            HStack(spacing: 3) {
+                if work.kind == "video" {
+                    ClipAuthorAvatar(work: work, size: 24)
+                } else {
+                    CommunityAvatar(dancer: dancer, size: 19).padding(4).allowsHitTesting(false)
+                }
+                Text(work.kind == "video" ? "Watch Clip" : "View Photo")
+                    .font(.caption2.bold()).padding(.trailing, 8)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+            .background { Capsule().fill(.white.opacity(0.22)).allowsHitTesting(false) }
+        }
+        .lineLimit(1).foregroundStyle(.white).padding(9).frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            LinearGradient(colors: [.clear, .black.opacity(0.9)], startPoint: .top, endPoint: .bottom)
+                .allowsHitTesting(false)
+        }
     }
 }
 
@@ -474,10 +509,10 @@ struct ChallengeScreen: View {
                     }
                     DanceTitle("Entries")
                     if entries.isEmpty { CommunityEmpty(title: "No approved entries yet.") }
-                    WorkGrid(works: entries)
+                    WorkGrid(works: app.ordered(entries, list: "challenge-\(id)", id: \.id))
                 }.padding(16)
             } else { SharedRecovery(message: "This challenge is unavailable.") }
-        }.background(Color.black).foregroundStyle(.white).refreshable { await app.refresh() }
+        }.background(Color.black).foregroundStyle(.white).refreshable { await app.refresh(reorderLists: true) }
             .toolbar(.visible, for: .navigationBar)
     }
 }

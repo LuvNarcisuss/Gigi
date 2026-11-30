@@ -15,7 +15,7 @@
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
 <key>UIUserInterfaceStyle</key><string>Dark</string>
-<key>NSCameraUsageDescription</key><string>Record a dance clip to share your routine.</string>
-<key>NSMicrophoneUsageDescription</key><string>Record audio for dance clips and voice messages.</string>
+<key>NSCameraUsageDescription</key><string>Use the camera to record a dance clip or see yourself in a private video preview.</string>
+<key>NSMicrophoneUsageDescription</key><string>Use the microphone for dance clips, voice messages, or to check your microphone level in a private preview.</string>
 <key>NSPhotoLibraryUsageDescription</key><string>Choose a dance clip, a photo, or a profile image.</string>
 </dict></plist>

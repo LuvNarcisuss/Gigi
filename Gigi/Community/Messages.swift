@@ -43,12 +43,10 @@ struct MessagesScreen: View {
         }.sorted { MessageTime.date($0.last.createdAt) > MessageTime.date($1.last.createdAt) }
     }
 
-    private var contacts: [Dancer] {
-        var seen = Set<String>()
-        return (conversations.map(\.id) + app.data.following).compactMap { id in
-            guard seen.insert(id).inserted, !app.data.blocked.contains(id) else { return nil }
-            return app.data.dancers.first { $0.id == id }
-        }
+    private var friends: [Dancer] {
+        let followed = Set(app.data.following)
+        let blocked = Set(app.data.blocked)
+        return app.data.dancers.filter { followed.contains($0.id) && !blocked.contains($0.id) && $0.id != app.userID }
     }
 
     var body: some View {
@@ -65,10 +63,13 @@ struct MessagesScreen: View {
                     .disabled(!conversations.contains { $0.unread > 0 })
                     .accessibilityLabel("Mark all as read")
                 }.padding(.horizontal, 16)
-                if !contacts.isEmpty {
+                if app.userID != nil && friends.isEmpty {
+                    welcomeCard
+                        .padding(.horizontal, 16)
+                } else if !friends.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(spacing: 12) {
-                            ForEach(contacts) { dancer in
+                            ForEach(app.ordered(friends, list: "inbox-contacts", tab: 2, id: \.id)) { dancer in
                                 Button { app.open(.chat(dancer.id)) } label: {
                                     CommunityAvatar(dancer: dancer, size: 53)
                                         .overlay(alignment: .bottom) {
@@ -81,11 +82,15 @@ struct MessagesScreen: View {
                         }.padding(.horizontal, 16)
                     }.scrollIndicators(.hidden)
                 }
-                Divider().overlay(.white.opacity(0.2))
+                if !friends.isEmpty || !conversations.isEmpty {
+                    Divider().overlay(.white.opacity(0.2))
+                }
                 if app.userID == nil {
                     CommunityEmpty(title: "Sign in to read your messages", actionTitle: "Sign In") { _ = app.requireAccount() }
                 } else if conversations.isEmpty {
-                    CommunityEmpty(title: "No conversations yet")
+                    if !friends.isEmpty {
+                        CommunityEmpty(title: "No conversations yet")
+                    }
                 } else {
                     LazyVStack(spacing: 4) {
                         ForEach(conversations) { thread in
@@ -108,7 +113,7 @@ struct MessagesScreen: View {
                                             }
                                         }
                                     }.contentShape(Rectangle())
-                                }
+                                }.accessibilityIdentifier("messages.thread." + thread.id)
                             }.padding(.vertical, 8)
                         }
                     }.padding(.horizontal, 16)
@@ -116,12 +121,36 @@ struct MessagesScreen: View {
             }
             .padding(.vertical, 10)
         }
-        .buttonStyle(.plain).refreshable { await app.refresh() }
+        .buttonStyle(.plain).refreshable { await app.refresh(reorderLists: true) }
         .communityPage("").toolbar(.hidden, for: .navigationBar)
         .confirmationDialog("Mark all conversations as read?", isPresented: $markAll, titleVisibility: .visible) {
             Button("Mark All as Read") { app.perform("read", ["id": "all"]) }
             Button("Cancel", role: .cancel) {}
         }
+    }
+
+    private var welcomeCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Welcome to Messages")
+                        .font(.system(.title2, design: .rounded, weight: .bold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Follow a dancer to add your first friend.")
+                        .font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image("clipDancers").resizable().scaledToFit()
+                    .frame(width: 74, height: 84).accessibilityHidden(true)
+            }
+            PrimaryButton("Find Dancers") { app.open(.community(.findDancers)) }
+                .accessibilityIdentifier("messages.findDancers")
+        }
+        .padding(18)
+        .background(LinearGradient(colors: [Color(red: 0.09, green: 0.16, blue: 0.14), Color(white: 0.09)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 18))
+        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Palette.mint.opacity(0.25)) }
     }
 
     private func preview(_ message: DirectMessage) -> String {
@@ -133,22 +162,90 @@ struct MessagesScreen: View {
     }
 }
 
+struct FindDancersScreen: View {
+    @EnvironmentObject private var app: GigiStore
+    @State private var search = ""
+
+    private var dancers: [Dancer] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let blocked = Set(app.data.blocked)
+        return app.data.dancers.filter { dancer in
+            dancer.id != app.userID && !dancer.isStudioPublisher && !blocked.contains(dancer.id)
+                && (query.isEmpty || dancer.name.localizedCaseInsensitiveContains(query)
+                    || ("@" + dancer.handle).localizedCaseInsensitiveContains(query))
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 10) {
+                if dancers.isEmpty {
+                    CommunityEmpty(title: search.isEmpty ? "No dancers available yet" : "No dancers found")
+                }
+                ForEach(dancers) { dancer in
+                    let followed = app.data.following.contains(dancer.id)
+                    HStack(spacing: 10) {
+                        Button { app.open(.creator(dancer.id)) } label: {
+                            HStack(spacing: 10) {
+                                CommunityAvatar(dancer: dancer, size: 44)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(dancer.name).font(.headline)
+                                    Text("@" + dancer.handle).font(.caption).foregroundStyle(.secondary)
+                                }.lineLimit(1)
+                                Spacer(minLength: 0)
+                            }.contentShape(Rectangle())
+                        }
+                        Button {
+                            app.perform("follow", ["id": dancer.id, "enabled": String(!followed)])
+                        } label: {
+                            Text(followed ? "Following" : "Follow")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(followed ? Color.white : Color.black)
+                                .padding(.horizontal, 14).padding(.vertical, 7)
+                                .background(followed ? Color(white: 0.24) : Palette.mint, in: Capsule())
+                                .frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel((followed ? "Unfollow " : "Follow ") + dancer.name)
+                    }
+                    .padding(12).background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 14))
+                }
+            }.padding(16)
+        }
+        .buttonStyle(.plain)
+        .communityPage("Find Dancers")
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name or username")
+    }
+}
+
 private struct ChatPhoto: Identifiable { let id: String }
+
+private struct ChatPreviewSelection: Identifiable {
+    let id: ChatCallMode
+    let owner: String
+    let dancer: Dancer
+}
 
 struct ChatScreen: View {
     @EnvironmentObject private var app: GigiStore
     @Environment(\.scenePhase) private var phase
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var audio = ChatAudio()
     @ObservedObject private var outbox = CommunityOutbox.shared
     @State private var text = ""
     @State private var photo: PhotosPickerItem?
     @State private var selectedPhoto: ChatPhoto?
+    @State private var actionsExpanded = false
+    @State private var choosingPhoto = false
+    @State private var preview: ChatPreviewSelection?
+    @State private var checkingPreview = false
+    @FocusState private var editingMessage: Bool
     @State private var active = false
     @State private var reading = false
     let id: String
     private var peer: Dancer? { app.data.dancers.first { $0.id == id } }
     private var blocked: Bool { app.data.blocked.contains(id) }
+    private var showingThread: Bool { active && app.paths[app.selectedTab].last == .chat(id) }
     private var messages: [DirectMessage] {
         guard let owner = app.userID else { return [] }
         return app.data.messages.filter {
@@ -170,7 +267,7 @@ struct ChatScreen: View {
                 SharedRecovery(message: "This conversation is unavailable.")
             } else {
                 VStack(spacing: 0) {
-                    thread
+                    thread.disabled(checkingPreview)
                     composer
                 }
             }
@@ -196,13 +293,21 @@ struct ChatScreen: View {
             audio.fail = { app.fail($0) }
             markRead()
         }
-        .onDisappear { active = false; audio.close() }
+        .onDisappear {
+            active = false
+            actionsExpanded = false
+            if preview == nil { audio.close() }
+        }
+        .onChange(of: editingMessage) { _, editing in if editing { actionsExpanded = false } }
+        .onChange(of: app.userID) { _, _ in audio.close() }
         .onChange(of: unread) { _, _ in markRead() }
         .onChange(of: messages.map(\.id)) { _, _ in outbox.reconcile(messages) }
         .onChange(of: phase) { _, new in
+            if new == .background { actionsExpanded = false }
             if new != .active { audio.finishRecording(); audio.stopPlayback() }
             else { markRead() }
         }
+        .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
         .task(id: photo) {
             guard let photo, let owner = app.userID else { return }
             do {
@@ -215,15 +320,18 @@ struct ChatScreen: View {
                 self.photo = nil
             } catch { if !Task.isCancelled { app.fail(CommunityMediaError.image.localizedDescription) } }
         }
-        .sheet(item: $selectedPhoto) { item in
+        .fullScreenCover(item: $selectedPhoto) { item in
             ZStack(alignment: .topTrailing) {
                 Color.black.ignoresSafeArea()
-                Artwork(item.id, fit: .fit).padding(12)
+                Artwork(item.id).ignoresSafeArea(.container)
                 Button { selectedPhoto = nil } label: {
                     CommunityIcon(name: "closeIcon", size: 27)
                         .frame(width: 44, height: 44).contentShape(Rectangle()).padding()
                 }.accessibilityLabel("Close photo")
-            }.presentationDragIndicator(.visible)
+            }
+        }
+        .fullScreenCover(item: $preview) { selection in
+            ChatCallPreview(mode: selection.id, dancer: selection.dancer, owner: selection.owner)
         }
     }
 
@@ -291,59 +399,144 @@ struct ChatScreen: View {
     }
 
     private var composer: some View {
-        VStack(spacing: 5) {
-            if let file = audio.ready {
-                HStack {
+        VStack(spacing: 0) {
+            HStack(spacing: 5) {
+                composerInput
+                if !audio.recording {
                     Button {
-                        Task { await audio.toggle(id: file.absoluteString) { file } }
+                        editingMessage = false
+                        actionsExpanded.toggle()
                     } label: {
-                        Label(audio.playing == file.absoluteString ? "Stop" : "Preview", systemImage: "waveform")
+                        CommunityIcon(name: "addIcon", size: 40)
+                            .rotationEffect(.degrees(actionsExpanded ? 45 : 0))
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
-                    Spacer()
-                    Button("Discard") { audio.discardRecording() }
-                    Button("Send") {
-                        if let file = audio.takeRecording() { outbox.enqueue(peer: id, kind: "voice", text: "", file: file, store: app) }
-                    }.bold()
-                }.font(.subheadline).frame(minHeight: 44)
-            } else {
-                HStack(spacing: 5) {
-                    Button { microphone() } label: {
-                        if audio.recording {
-                            Image(systemName: "stop.circle.fill").foregroundStyle(.red).font(.title).frame(width: 44, height: 44).contentShape(Rectangle())
-                        } else {
-                            CommunityIcon(name: "micIcon", size: 40).frame(width: 44, height: 44).contentShape(Rectangle())
-                        }
-                    }.disabled(audio.requesting).accessibilityLabel(audio.recording ? "Stop recording" : "Record a voice message")
+                    .accessibilityIdentifier("chat.actions.toggle")
+                    .accessibilityLabel(actionsExpanded ? "Hide chat actions" : "Show chat actions")
+                    .disabled(audio.requesting || checkingPreview)
+                }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            if actionsExpanded {
+                actionTray.transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .foregroundStyle(.black)
+        .clipped()
+        .background { Color.white.ignoresSafeArea(.container, edges: .bottom) }
+        .environment(\.colorScheme, .light)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: actionsExpanded)
+    }
+
+    @ViewBuilder private var composerInput: some View {
+        if let file = audio.ready {
+            HStack {
+                Button {
+                    Task { await audio.toggle(id: file.absoluteString) { file } }
+                } label: {
+                    Label(audio.playing == file.absoluteString ? "Stop" : "Preview", systemImage: "waveform")
+                }
+                Spacer()
+                Button("Discard") { audio.discardRecording() }
+                Button("Send") {
+                    if let file = audio.takeRecording() { outbox.enqueue(peer: id, kind: "voice", text: "", file: file, store: app) }
+                }.bold()
+            }.font(.subheadline).frame(minHeight: 44)
+        } else {
+            HStack(spacing: 5) {
+                Button { microphone() } label: {
                     if audio.recording {
-                        Label("Recording…", systemImage: "waveform").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "stop.circle.fill").foregroundStyle(.red).font(.title).frame(width: 44, height: 44).contentShape(Rectangle())
                     } else {
-                        HStack(spacing: 3) {
-                            TextField("Say hi…", text: $text, axis: .vertical).lineLimit(1...4)
-                                .foregroundStyle(.black).padding(.leading, 12)
-                            Button { sendText() } label: {
-                                CommunityIcon(name: "sendIcon", size: 22).frame(width: 44, height: 44).contentShape(Rectangle())
-                            }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityLabel("Send message")
-                        }.background(Color(white: 0.91), in: RoundedRectangle(cornerRadius: 21))
-                        PhotosPicker(selection: $photo, matching: .images) {
-                            CommunityIcon(name: "imageIcon", size: 40).frame(width: 44, height: 44).contentShape(Rectangle())
-                        }.accessibilityLabel("Send a photo")
+                        CommunityIcon(name: "micIcon", size: 40).frame(width: 44, height: 44).contentShape(Rectangle())
                     }
+                }.disabled(audio.requesting || checkingPreview).accessibilityLabel(audio.recording ? "Stop recording" : "Record a voice message")
+                if audio.recording {
+                    Label("Recording…", systemImage: "waveform").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    HStack(spacing: 3) {
+                        TextField("Say hi…", text: $text, axis: .vertical).lineLimit(1...4)
+                            .foregroundStyle(.black).padding(.leading, 12)
+                            .focused($editingMessage)
+                            .accessibilityIdentifier("chat.message.draft")
+                        Button { sendText() } label: {
+                            CommunityIcon(name: "sendIcon", size: 22).frame(width: 44, height: 44).contentShape(Rectangle())
+                        }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityLabel("Send message")
+                    }.background(Color(white: 0.91), in: RoundedRectangle(cornerRadius: 21))
                 }
             }
         }
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .foregroundStyle(.black).background(.white).environment(\.colorScheme, .light)
+    }
+
+    private var actionTray: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(alignment: .top, spacing: 6) {
+                Button {
+                    actionsExpanded = false
+                    choosingPhoto = true
+                } label: {
+                    trayLabel("Photo") { CommunityIcon(name: "imageIcon", size: 44) }
+                }
+                .accessibilityLabel("Send a photo")
+                .accessibilityIdentifier("chat.actions.photo")
+                if app.userID != id {
+                    ForEach(ChatCallMode.allCases) { mode in
+                        Button { openPreview(mode) } label: {
+                            trayLabel(mode.title) {
+                                Image(systemName: mode.symbol).font(.system(size: 20, weight: .semibold))
+                                    .foregroundStyle(.black.opacity(0.8)).frame(width: 44, height: 44)
+                                    .background(Palette.gradient, in: Circle())
+                            }
+                        }
+                        .accessibilityIdentifier("chat.call.\(mode.rawValue)")
+                    }
+                }
+            }
+            .buttonStyle(.plain).padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 10)
+        }
+    }
+
+    private func trayLabel<Icon: View>(_ title: String, @ViewBuilder icon: () -> Icon) -> some View {
+        VStack(spacing: 6) {
+            icon().accessibilityHidden(true)
+            Text(title).font(.footnote.weight(.medium)).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity).contentShape(Rectangle())
+    }
+
+    private func openPreview(_ mode: ChatCallMode) {
+        guard showingThread, !checkingPreview, !audio.recording, !audio.requesting, preview == nil,
+              let owner = app.userID, owner != id, !blocked, peer != nil else { return }
+        checkingPreview = true
+        actionsExpanded = false
+        editingMessage = false
+        audio.stopPlayback()
+        Task {
+            defer { checkingPreview = false }
+            do {
+                try await app.verifyChatPreview(peer: id, owner: owner)
+                guard showingThread, phase == .active, app.userID == owner, !blocked, let peer,
+                      !audio.recording, !audio.requesting, selectedPhoto == nil else { return }
+                audio.stopPlayback()
+                preview = ChatPreviewSelection(id: mode, owner: owner, dancer: peer)
+            } catch {
+                if showingThread && app.userID == owner { app.present(error) }
+            }
+        }
     }
 
     private func sendText() {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty, app.requireAccount() else { return }
         guard body.unicodeScalars.count <= 4000 else { app.fail("Use up to 4,000 characters per message."); return }
+        actionsExpanded = false
         outbox.enqueue(peer: id, kind: "text", text: body, file: nil, store: app)
         text = ""
     }
 
     private func microphone() {
+        actionsExpanded = false
         if audio.recording { audio.finishRecording(); return }
         if AVAudioApplication.shared.recordPermission == .denied,
            let url = URL(string: UIApplication.openSettingsURLString) {

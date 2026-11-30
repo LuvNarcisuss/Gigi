@@ -6,7 +6,8 @@ struct WorkScreen: View {
     let id: String
     @State private var revision: Work?
     @State private var removing = false
-    @State private var reporting = false
+    @State private var reportTarget: ReportTarget?
+    @State private var blocking = false
 
     private var work: Work? {
         app.data.works.first { $0.id == id && !app.data.blocked.contains($0.authorID) &&
@@ -48,7 +49,11 @@ struct WorkScreen: View {
                         Menu {
                             if work.authorID == app.userID {
                                 Button("Remove Work", role: .destructive) { removing = true }
-                            } else { Button("Report Work") { reporting = true } }
+                            } else {
+                                Button("Report Work") { reportTarget = .init(id: work.id, kind: "work") }
+                                Button("Report Dancer") { reportTarget = .init(id: work.authorID, kind: "account") }
+                                Button("Block Dancer", role: .destructive) { blocking = true }
+                            }
                         } label: { Label("Work options", systemImage: "ellipsis.circle.fill") }
                     }
                 }
@@ -61,7 +66,10 @@ struct WorkScreen: View {
             Button("Remove Work", role: .destructive) { app.perform("removeWork", ["id": id]) { dismiss() } }
             Button("Cancel", role: .cancel) {}
         }
-        .sheet(isPresented: $reporting) { MediaReportSheet(id: id, kind: "work") }
+        .sheet(item: $reportTarget) { target in MediaReportSheet(id: target.id, kind: target.kind) }
+        .confirmationDialog("Block this dancer?", isPresented: $blocking, titleVisibility: .visible) {
+            if let work { BlockDancerButton(id: work.authorID) }
+        }
         .navigationDestination(item: $revision) { work in ComposerScreen(challengeID: work.challengeID, revision: work) }
     }
 
@@ -93,27 +101,43 @@ struct WorkScreen: View {
     }
 }
 
+private struct ReportTarget: Identifiable {
+    let id: String
+    let kind: String
+}
+
+struct BlockDancerButton: View {
+    @EnvironmentObject private var app: GigiStore
+    let id: String
+    var body: some View {
+        Button("Block Dancer", role: .destructive) {
+            Task {
+                do { try await app.moderate(.block(id: id)) }
+                catch { app.present(error) }
+            }
+        }
+    }
+}
+
 struct MediaReportSheet: View {
     @EnvironmentObject private var app: GigiStore
     @Environment(\.dismiss) private var dismiss
     let id: String
     let kind: String
     @State private var submitting = false
-    private let reasons = ["Sexual Content", "Abusive Language", "Religious Discrimination", "Incorrect Content", "Gender Discrimination"]
+
 
     var body: some View {
         VStack(spacing: 10) {
             Text("Report \(kind.capitalized)").font(.title2.bold()).padding(.vertical, 10)
-            ForEach(reasons, id: \.self) { reason in
+            ForEach(SafetyAction.reasons, id: \.self) { reason in
                 Button(reason) {
                     guard !submitting else { return }
                     submitting = true
                     Task {
                         defer { submitting = false }
                         do {
-                            try await app.mutate("report", ["id": id, "kind": kind, "reason": reason])
-                            dismiss()
-                            app.notice("Report Received", "Your report has been submitted.")
+                            try await app.moderate(.report(id: id, kind: kind, reason: reason))
                         }
                         catch { app.present(error) }
                     }
@@ -122,7 +146,7 @@ struct MediaReportSheet: View {
                 .background(.white, in: RoundedRectangle(cornerRadius: 10))
             }
             Button("Cancel") { dismiss() }.frame(minHeight: 44)
-        }.disabled(submitting).padding(20).frame(maxHeight: .infinity)
+        }.interactiveDismissDisabled(submitting).disabled(submitting).padding(20).frame(maxHeight: .infinity)
             .background(Palette.gradient).foregroundStyle(.black).presentationDetents([.medium, .large])
     }
 }
@@ -131,12 +155,12 @@ struct DiscussionRows: View {
     @EnvironmentObject private var app: GigiStore
     let workID: String
     var openProfile: ((Route) -> Void)? = nil
-    @State private var report: DanceComment?
+    @State private var report: ReportTarget?
     @State private var removal: DanceComment?
     @State private var blocking: DanceComment?
 
     var body: some View {
-        let comments = app.data.discussion(for: workID)
+        let comments = app.ordered(app.data.discussion(for: workID), list: "discussion-\(workID)", id: \.id)
         if comments.isEmpty { Text("Be the first to comment.").font(.subheadline).foregroundStyle(.secondary) }
         VStack(alignment: .leading, spacing: 12) {
             ForEach(comments) { comment in
@@ -154,7 +178,8 @@ struct DiscussionRows: View {
                         if app.userID == comment.authorID {
                             Button("Remove Comment", role: .destructive) { removal = comment }
                         } else {
-                            Button("Report Comment") { report = comment }
+                            Button("Report Comment") { report = ReportTarget(id: comment.id, kind: "comment") }
+                            Button("Report Dancer") { report = ReportTarget(id: comment.authorID, kind: "account") }
                             Button("Block Dancer", role: .destructive) { blocking = comment }
                         }
                     } label: {
@@ -163,15 +188,10 @@ struct DiscussionRows: View {
                 }
             }
         }
-        .sheet(item: $report) { comment in MediaReportSheet(id: comment.id, kind: "comment") }
+        .sheet(item: $report) { target in MediaReportSheet(id: target.id, kind: target.kind) }
         .confirmationDialog("Block this dancer?", isPresented: Binding(get: { blocking != nil }, set: { if !$0 { blocking = nil } }),
                             titleVisibility: .visible, presenting: blocking) { comment in
-            Button("Block Dancer", role: .destructive) {
-                app.perform("block", ["id": comment.authorID]) {
-                    app.paths[app.selectedTab] = []
-                    app.notice("Dancer Blocked", "Their works and messages are now hidden.")
-                }
-            }
+            BlockDancerButton(id: comment.authorID)
             Button("Cancel", role: .cancel) {}
         }
         .confirmationDialog("Remove this comment?", isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }),

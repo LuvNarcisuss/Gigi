@@ -8,6 +8,22 @@ struct Dancer: Identifiable, Codable, Hashable {
     var bio: String
     var avatar: String?
     var cover: String?
+
+    var isStudioPublisher: Bool { id == "41000000-0000-4000-8000-000000000001" }
+
+    var portrait: String? {
+        guard let avatar else { return nil }
+        switch avatar {
+        case "asset:studioAvatar", "studioAvatar":
+            return isStudioPublisher ? "asset:studioAvatar" : nil
+        default:
+            guard let scheme = URL(string: avatar)?.scheme,
+                  ["storage", "https", "file"].contains(scheme) else { return nil }
+            return avatar
+        }
+    }
+
+    var profileCover: String? { cover ?? (isStudioPublisher ? "asset:studioProfileCover" : portrait) }
 }
 struct Work: Identifiable, Codable, Hashable {
     let id: String
@@ -60,6 +76,7 @@ struct CommunitySnapshot: Codable {
     var messages: [DirectMessage] = []
     var following: [String] = []
     var followers: [String] = []
+    var reports: [ReportedItem]?
     var blocked: [String] = []
     var liked: [String] = []
     var saved: [String] = []

@@ -1,0 +1,421 @@
+[
+  {
+    "phase": "core",
+    "result": "Passed",
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "total": 4,
+    "device": {
+      "architecture": "x86_64",
+      "deviceId": "4CD02670-3135-4360-B869-213ADAD35791",
+      "deviceName": "Gigi QA",
+      "modelName": "iPhone 17 Pro",
+      "osBuildNumber": "23D8133",
+      "osVersion": "26.3.1",
+      "platform": "iOS Simulator"
+    },
+    "tests": [
+      {
+        "name": "testTwoMemberCommunityJourney()",
+        "nodeIdentifier": "GigiCommunityJourneyTests/testTwoMemberCommunityJourney()",
+        "result": "Passed",
+        "durationInSeconds": 224.2332479953766
+      },
+      {
+        "name": "testDanceCommunityJourney()",
+        "nodeIdentifier": "GigiJourneyTests/testDanceCommunityJourney()",
+        "result": "Passed",
+        "durationInSeconds": 266.85187792778015
+      },
+      {
+        "name": "testRegistrationReturnsToSignIn()",
+        "nodeIdentifier": "GigiJourneyTests/testRegistrationReturnsToSignIn()",
+        "result": "Passed",
+        "durationInSeconds": 92.35399496555328
+      },
+      {
+        "name": "testWelcomeAndAccountForms()",
+        "nodeIdentifier": "GigiJourneyTests/testWelcomeAndAccountForms()",
+        "result": "Passed",
+        "durationInSeconds": 38.79036903381348
+      }
+    ]
+  },
+  {
+    "phase": "interaction-recheck",
+    "result": "Failed",
+    "passed": 2,
+    "failed": 2,
+    "skipped": 0,
+    "total": 4,
+    "device": {
+      "architecture": "x86_64",
+      "deviceId": "4CD02670-3135-4360-B869-213ADAD35791",
+      "deviceName": "Gigi QA",
+      "modelName": "iPhone 17 Pro",
+      "osBuildNumber": "23D8133",
+      "osVersion": "26.3.1",
+      "platform": "iOS Simulator"
+    },
+    "tests": [
+      {
+        "name": "testEditorialAccountOpensMessageComposerWithoutSending()",
+        "nodeIdentifier": "GigiJourneyTests/testEditorialAccountOpensMessageComposerWithoutSending()",
+        "result": "Failed",
+        "durationInSeconds": 69.70536696910858
+      },
+      {
+        "name": "testInspectFootworkChallengeFramingAtSixSeconds()",
+        "nodeIdentifier": "GigiJourneyTests/testInspectFootworkChallengeFramingAtSixSeconds()",
+        "result": "Passed",
+        "durationInSeconds": 90.39174199104309
+      },
+      {
+        "name": "testInteractiveClipPaging()",
+        "nodeIdentifier": "GigiJourneyTests/testInteractiveClipPaging()",
+        "result": "Passed",
+        "durationInSeconds": 119.7640209197998
+      },
+      {
+        "name": "testUnsentDraftAfterReturningToInbox()",
+        "nodeIdentifier": "GigiJourneyTests/testUnsentDraftAfterReturningToInbox()",
+        "result": "Failed",
+        "durationInSeconds": 71.1484899520874
+      }
+    ]
+  },
+  {
+    "phase": "photo-recheck",
+    "result": "Passed",
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "total": 1,
+    "device": {
+      "architecture": "x86_64",
+      "deviceId": "4CD02670-3135-4360-B869-213ADAD35791",
+      "deviceName": "Gigi QA",
+      "modelName": "iPhone 17 Pro",
+      "osBuildNumber": "23D8133",
+      "osVersion": "26.3.1",
+      "platform": "iOS Simulator"
+    },
+    "tests": [
+      {
+        "name": "testTwoMemberCommunityJourney()",
+        "nodeIdentifier": "GigiCommunityJourneyTests/testTwoMemberCommunityJourney()",
+        "result": "Passed",
+        "durationInSeconds": 93.75203001499176
+      }
+    ]
+  },
+  {
+    "phase": "photo",
+    "result": "unknown",
+    "passed": 0,
+    "failed": 0,
+    "skipped": 0,
+    "total": 0,
+    "device": null,
+    "tests": []
+  },
+  {
+    "phase": "studio",
+    "result": "Failed",
+    "passed": 3,
+    "failed": 5,
+    "skipped": 0,
+    "total": 8,
+    "device": {
+      "architecture": "x86_64",
+      "deviceId": "4CD02670-3135-4360-B869-213ADAD35791",
+      "deviceName": "Gigi QA",
+      "modelName": "iPhone 17 Pro",
+      "osBuildNumber": "23D8133",
+      "osVersion": "26.3.1",
+      "platform": "iOS Simulator"
+    },
+    "tests": [
+      {
+        "name": "testEditorialAccountOpensMessageComposerWithoutSending()",
+        "nodeIdentifier": "GigiJourneyTests/testEditorialAccountOpensMessageComposerWithoutSending()",
+        "result": "Failed",
+        "durationInSeconds": 63.92602789402008
+      },
+      {
+        "name": "testFullscreenSecondaryRoutes()",
+        "nodeIdentifier": "GigiJourneyTests/testFullscreenSecondaryRoutes()",
+        "result": "Passed",
+        "durationInSeconds": 171.90514194965363
+      },
+      {
+        "name": "testInspectFootworkChallengeFramingAtSixSeconds()",
+        "nodeIdentifier": "GigiJourneyTests/testInspectFootworkChallengeFramingAtSixSeconds()",
+        "result": "Failed",
+        "durationInSeconds": 64.69257497787476
+      },
+      {
+        "name": "testInteractiveClipPaging()",
+        "nodeIdentifier": "GigiJourneyTests/testInteractiveClipPaging()",
+        "result": "Failed",
+        "durationInSeconds": 277.6514239311218
+      },
+      {
+        "name": "testSavedSessionShowsSignInAfterRelaunch()",
+        "nodeIdentifier": "GigiJourneyTests/testSavedSessionShowsSignInAfterRelaunch()",
+        "result": "Passed",
+        "durationInSeconds": 61.497735023498535
+      },
+      {
+        "name": "testStudioCommunityPreview()",
+        "nodeIdentifier": "GigiJourneyTests/testStudioCommunityPreview()",
+        "result": "Passed",
+        "durationInSeconds": 124.95930004119873
+      },
+      {
+        "name": "testCameraFallbackAndExistingDiscussionActions()",
+        "nodeIdentifier": "GigiMediaBehaviorTests/testCameraFallbackAndExistingDiscussionActions()",
+        "result": "Failed",
+        "durationInSeconds": 79.44633996486664
+      },
+      {
+        "name": "testChatDraftSurvivesLeavingAndReopeningThread()",
+        "nodeIdentifier": "GigiSocialAuditTests/testChatDraftSurvivesLeavingAndReopeningThread()",
+        "result": "Failed",
+        "durationInSeconds": 41.45654606819153
+      }
+    ]
+  },
+  {
+    "phase": "wallet-native",
+    "result": "Failed",
+    "passed": 1,
+    "failed": 1,
+    "skipped": 0,
+    "total": 2,
+    "device": {
+      "architecture": "x86_64",
+      "deviceId": "4CD02670-3135-4360-B869-213ADAD35791",
+      "deviceName": "Gigi QA",
+      "modelName": "iPhone 17 Pro",
+      "osBuildNumber": "23D8133",
+      "osVersion": "26.3.1",
+      "platform": "iOS Simulator"
+    },
+    "tests": [
+      {
+        "name": "testCatalogAndCancellation()",
+        "nodeIdentifier": "GigiPurchaseTests/testCatalogAndCancellation()",
+        "result": "Passed",
+        "durationInSeconds": 95.53271090984344
+      },
+      {
+        "name": "testNinePacksInNativeCheckout()",
+        "nodeIdentifier": "GigiWalletCoverageTests/testNinePacksInNativeCheckout()",
+        "result": "Failed",
+        "durationInSeconds": 120.70439100265503
+      }
+    ]
+  },
+  {
+    "phase": "wallet-nine",
+    "result": "Passed",
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "total": 1,
+    "device": {
+      "architecture": "x86_64",
+      "deviceId": "4CD02670-3135-4360-B869-213ADAD35791",
+      "deviceName": "Gigi QA",
+      "modelName": "iPhone 17 Pro",
+      "osBuildNumber": "23D8133",
+      "osVersion": "26.3.1",
+      "platform": "iOS Simulator"
+    },
+    "tests": [
+      {
+        "name": "testNinePacksInNativeCheckout()",
+        "nodeIdentifier": "GigiWalletCoverageTests/testNinePacksInNativeCheckout()",
+        "result": "Passed",
+        "durationInSeconds": 354.44582307338715
+      }
+    ]
+  },
+  {
+    "phase": "wallet-recheck",
+    "result": "Failed",
+    "passed": 0,
+    "failed": 3,
+    "skipped": 0,
+    "total": 3,
+    "device": {
+      "architecture": "x86_64",
+      "deviceId": "4CD02670-3135-4360-B869-213ADAD35791",
+      "deviceName": "Gigi QA",
+      "modelName": "iPhone 17 Pro",
+      "osBuildNumber": "23D8133",
+      "osVersion": "26.3.1",
+      "platform": "iOS Simulator"
+    },
+    "tests": [
+      {
+        "name": "testCatalogAndCancellation()",
+        "nodeIdentifier": "GigiPurchaseTests/testCatalogAndCancellation()",
+        "result": "Failed",
+        "durationInSeconds": 89.9549970626831
+      },
+      {
+        "name": "testEachLocalPackAndDeferredApproval()",
+        "nodeIdentifier": "GigiWalletCoverageTests/testEachLocalPackAndDeferredApproval()",
+        "result": "Failed",
+        "durationInSeconds": 102.78345799446106
+      },
+      {
+        "name": "testPartialCatalogAndCanceledCallback()",
+        "nodeIdentifier": "GigiWalletCoverageTests/testPartialCatalogAndCanceledCallback()",
+        "result": "Failed",
+        "durationInSeconds": 105.10885095596313
+      }
+    ]
+  },
+  {
+    "phase": "wallet",
+    "result": "Failed",
+    "passed": 0,
+    "failed": 3,
+    "skipped": 0,
+    "total": 3,
+    "device": {
+      "architecture": "x86_64",
+      "deviceId": "4CD02670-3135-4360-B869-213ADAD35791",
+      "deviceName": "Gigi QA",
+      "modelName": "iPhone 17 Pro",
+      "osBuildNumber": "23D8133",
+      "osVersion": "26.3.1",
+      "platform": "iOS Simulator"
+    },
+    "tests": [
+      {
+        "name": "testCatalogAndCancellation()",
+        "nodeIdentifier": "GigiPurchaseTests/testCatalogAndCancellation()",
+        "result": "Failed",
+        "durationInSeconds": 64.8665920495987
+      },
+      {
+        "name": "testEachLocalPackAndDeferredApproval()",
+        "nodeIdentifier": "GigiWalletCoverageTests/testEachLocalPackAndDeferredApproval()",
+        "result": "Failed",
+        "durationInSeconds": 74.98449802398682
+      },
+      {
+        "name": "testPartialCatalogAndCanceledCallback()",
+        "nodeIdentifier": "GigiWalletCoverageTests/testPartialCatalogAndCanceledCallback()",
+        "result": "Failed",
+        "durationInSeconds": 73.18351602554321
+      }
+    ]
+  },
+  {
+    "phase": "Offline",
+    "result": "Passed",
+    "passed": 3,
+    "failed": 0,
+    "skipped": 0,
+    "total": 3,
+    "device": {
+      "architecture": "x86_64",
+      "deviceId": "4CD02670-3135-4360-B869-213ADAD35791",
+      "deviceName": "Gigi QA",
+      "modelName": "iPhone 17 Pro",
+      "osBuildNumber": "23D8133",
+      "osVersion": "26.3.1",
+      "platform": "iOS Simulator"
+    },
+    "tests": [
+      {
+        "name": "testAgreementsReloadOnlineAfterRestartWithoutFaultInjection()",
+        "nodeIdentifier": "GigiOfflineFunctionalTests/testAgreementsReloadOnlineAfterRestartWithoutFaultInjection()",
+        "result": "Passed",
+        "durationInSeconds": 27.826465010643005
+      },
+      {
+        "name": "testBothAgreementsUseTheSavedCopyWhenDisconnected()",
+        "nodeIdentifier": "GigiOfflineFunctionalTests/testBothAgreementsUseTheSavedCopyWhenDisconnected()",
+        "result": "Passed",
+        "durationInSeconds": 23.763471007347107
+      },
+      {
+        "name": "testOfflineSignInPreservesTheFormAndAllowsRetry()",
+        "nodeIdentifier": "GigiOfflineFunctionalTests/testOfflineSignInPreservesTheFormAndAllowsRetry()",
+        "result": "Passed",
+        "durationInSeconds": 22.035362005233765
+      }
+    ]
+  },
+  {
+    "phase": "hosted-20261127T110207886586Z",
+    "result": "unknown",
+    "passed": 0,
+    "failed": 0,
+    "skipped": 0,
+    "total": 0,
+    "device": null,
+    "tests": []
+  },
+  {
+    "phase": "hosted-20261127T110244976097Z",
+    "result": "Failed",
+    "passed": 0,
+    "failed": 1,
+    "skipped": 0,
+    "total": 1,
+    "device": {
+      "architecture": "x86_64",
+      "deviceId": "4CD02670-3135-4360-B869-213ADAD35791",
+      "deviceName": "Gigi QA",
+      "modelName": "iPhone 17 Pro",
+      "osBuildNumber": "23D8133",
+      "osVersion": "26.3.1",
+      "platform": "iOS Simulator"
+    },
+    "tests": [
+      {
+        "name": "testDeferredApproval()",
+        "nodeIdentifier": "GigiHostedWalletTests/testDeferredApproval()",
+        "result": "Failed"
+      }
+    ]
+  },
+  {
+    "phase": "hosted-20261127T110708651054Z",
+    "result": "Failed",
+    "passed": 0,
+    "failed": 2,
+    "skipped": 0,
+    "total": 2,
+    "device": {
+      "architecture": "x86_64",
+      "deviceId": "4CD02670-3135-4360-B869-213ADAD35791",
+      "deviceName": "Gigi QA",
+      "modelName": "iPhone 17 Pro",
+      "osBuildNumber": "23D8133",
+      "osVersion": "26.3.1",
+      "platform": "iOS Simulator"
+    },
+    "tests": [
+      {
+        "name": "testDeferredApproval()",
+        "nodeIdentifier": "GigiHostedWalletTests/testDeferredApproval()",
+        "result": "Failed",
+        "durationInSeconds": 120
+      },
+      {
+        "name": "testDeferredDecline()",
+        "nodeIdentifier": "GigiHostedWalletTests/testDeferredDecline()",
+        "result": "Failed"
+      }
+    ]
+  }
+]

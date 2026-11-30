@@ -1,0 +1,73 @@
+{
+  "project": "Gigi",
+  "projectRef": "kupmpskbsydgdgadjhvv",
+  "projectStatus": "ACTIVE_HEALTHY",
+  "database": "17.12.0.002",
+  "runDate": "2026-11-27",
+  "execution": "Transaction-local fixtures and authenticated public RPCs, followed by explicit rollback and a separate residual count",
+  "catalog": "All nine deployed IDs, quantities and USD reference prices matched the app, the StoreKit fixture and the migration",
+  "checks": {
+    "giftAtZero": "Two 50-Coin gifts refused with zero balance and zero receipts",
+    "dailyCheckInReplay": "Two same-day requests yielded 10 Coins, one claim and one +10 activity row",
+    "likeSaveViewReplay": "Each repeated request produced one counter and both collections contained the work",
+    "unlikeUnsave": "Counters returned to zero and both collections excluded the work",
+    "commentReplayAndRemoval": "One comment was visible to the creator, and the sender removed it",
+    "giftDebitReplay": "100 fixture Coins spent once, one -100 debit and one receipt for two Winged Hearts on both members' snapshots",
+    "giftRecognition": "Author wallet remained at zero after receiving the gift"
+  },
+  "databaseOutput": {
+    "result": "All database assertions passed",
+    "remaining_users": 0,
+    "remaining_works": 0,
+    "remaining_ledger_rows": 0
+  },
+  "sql": "hosted-rollback.sql",
+  "publishingAndRewards": {
+    "execution": "Second explicit BEGIN/ROLLBACK, unique test members and private media metadata fixtures, no uploaded media bytes. Only temporary historical claim data was advanced. Application and server clocks were unchanged.",
+    "awards": [
+      10,
+      20,
+      30,
+      40,
+      50,
+      60,
+      70,
+      80,
+      10
+    ],
+    "postCycleBalance": 370,
+    "replayedEachClaim": true,
+    "openingFailure": "Insufficient balance left no unlock or submitted work.",
+    "expiredChallenge": "Expired challenge was refused, no debit or work. Removing it allowed regular submission.",
+    "publishRetry": "Two identical submissions left one pending work, one 10-Coin fee and balance 360.",
+    "moderation": "Author saw rejection and reason, edited and resubmitted on the same ID. The second member saw the approved revision, but could not see pending or rejected work.",
+    "secondKind": "Photo submission reused the account unlock. The author had 360 Coins, one posting fee and a pending photo.",
+    "memberIsolation": "Second member had zero balance, zero activity and a locked posting entitlement.",
+    "removal": "An approved video removed by its author disappeared from the second member snapshot.",
+    "databaseOutput": {
+      "result": "All check-in and publishing assertions passed",
+      "remaining_users": 0,
+      "remaining_media_metadata": 0,
+      "remaining_works": 0,
+      "remaining_challenges": 0,
+      "remaining_ledger_rows": 0
+    },
+    "sql": "hosted-checkin-publishing.sql"
+  },
+  "exactGiftExample": {
+    "scope": "Current Swift expressions and isolated hosted RPC assertions. The simulator was not used for this exact 80-Coin fixture.",
+    "selection": "2 Winged Hearts at 50 Coins each with an 80-Coin account balance",
+    "sourceDerivedSwiftOutput": [
+      "50 Coins each \u00b7 100 Coins total",
+      "You need 20 more Coins.",
+      "Cancel closed the prompt and retained the 80-Coin balance in the source-derived fixture."
+    ],
+    "databaseOutput": {
+      "result": "80 rejected intact; day-two check-in +20; two 50-Coin gifts charged once with one two-unit receipt",
+      "remaining_users": 0,
+      "remaining_works": 0,
+      "remaining_ledger_rows": 0
+    },
+    "walletBoundary": "A local Xcode credit affects the member's separate simulator ledger only. A regular gift still uses the hosted account balance. A hosted second-day check-in supplied the missing 20 Coins in this rollback test. No Apple payment or receipt was involved."
+  }
+}

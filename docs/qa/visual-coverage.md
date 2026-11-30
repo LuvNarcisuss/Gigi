@@ -1,5 +1,17 @@
 # Gigi iPhone visual coverage
 
+## Edge-to-edge layout
+
+The [profile comparison](fullscreen-profile-comparison.jpg) pairs the reported screenshot with the same account on Gigi QA. Both source images measure 1206 by 2622 pixels. The cover previously began at row 186, counting from zero. The new cover reaches row zero while the title and settings button remain below the status bar. The earlier build used three edge-to-edge onboarding photographs. The current entry uses one full-screen welcome cover and a direct action to sign in.
+
+The [screen gallery](fullscreen-review.jpg) shows 49 screens and interaction states from Gigi QA on iPhone 17 Pro with iOS 26.3. Its landscape player uses a 1280 by 720 recording, and its portrait player uses a 720 by 1280 recording. Both fill the portrait display with their original aspect ratio. List backgrounds retain the black canvas of the source designs.
+
+The review includes a cold launch, all four tabs, account entry, both agreements, challenge entry, the system media picker, a trimmed video preview, posting and its review receipt, both profiles, settings, relationships, a private conversation and its photo viewer, and the wallet and gift flows. The chat photo uses the credited Blair Ellis dance photograph between two temporary QA accounts. The physical camera recording surface requires a camera-equipped iPhone.
+
+The [clip swipe recording](clip-swipe.mp4) shows a slow upward drag, a hold with both clips visible, and the remaining motion after release on Gigi QA. The outgoing clip was paused so its movement can be seen separately from the dance itself.
+
+## Archived design comparison
+
 The PDF contains one plate for each of the 37 supplied design references. The archive column follows the original ZIP entry order. Device images are from the dedicated Gigi QA iPhone 17 Pro simulator running iOS 26.3. Each plate identifies whether it uses a simulator capture, project artwork, storyboard composition or product decision. Of the 37 plates, 34 use device evidence, two compare shipped artwork, and one documents the intentional English-only interaction change. All 37 have a matching device state, asset or product decision. The capture column identifies the reviewed attachment.
 
 | Plate | Source image in archive order | Reference | Evidence | Capture or project source |
@@ -45,8 +57,8 @@ The PDF contains one plate for each of the 37 supplied design references. The ar
 ## Visible product changes
 
 - The account entry adds email, password and an agreement checkbox. The Home screenshot has no modal covering it.
-- The room grid and live host flow become recorded clips and creator profiles. Popular shows its genuine empty state for the captured account, and the player fits the full landscape clip over a blurred backdrop.
+- The archived room comparison shows recorded clips, creator profiles and the empty Popular filter. Its player capture predates edge-to-edge playback.
 - Clip submission introduces trimming, cover selection, a one-time posting fee and a review receipt. The captured profile and inbox show temporary member data.
-- The wallet shows nine disabled positions. Check-in and Backpack show the daily claim and its resulting balance.
+- The archived wallet capture shows nine disabled positions before catalog configuration. Check-in and Backpack show the daily claim and its resulting balance.
 
-The launch image is the frame at 2.20 seconds of a simulator cold-launch recording. The source uses a six-language selector and a confirmation sheet. Gigi displays English as a read-only value. Its icon, launch composition and eight tab icons use the shipped project assets. The live-room references map to recorded clips, an on-demand player and recorded submissions. The wallet reserves its nine slots until the store catalog is supplied.
+The launch image is the frame at 2.20 seconds of a simulator cold-launch recording. The source uses a six-language selector and a confirmation sheet. Gigi displays English as a read-only value. Its icon, launch composition and eight tab icons use the shipped project assets. The live-room references map to recorded clips, an on-demand player and recorded submissions. The captured build predates the nine-pack store catalog.

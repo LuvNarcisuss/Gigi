@@ -10,7 +10,15 @@ The journeys use temporary members on Gigi's dedicated Supabase project. Test ad
 
 For an authorized rerun, supply the UI test runner with `GIGI_QA_PUBLIC_KEY` and a new email and password pair for each prefix `GIGI_QA_`, `GIGI_QA_COMMUNITY_` and `GIGI_QA_PEER_`. Append `EMAIL` or `PASSWORD` to those prefixes. With xcodebuild, use the `TEST_RUNNER_` prefix to forward the variables. Select the named simulator, turn off parallel testing, and import the bundled `footwork.mp4` into its Photos library before the publishing journey.
 
-The nine coin packs have blank prices, quantities and product IDs. The wallet tests check the disabled checkout, shared balance, daily check-in and first-post debit. They do not initiate an Apple purchase. StoreKit Test transactions, Apple sandbox or production transactions, physical camera capture, signing for distribution and App Store submission are outside these results.
+At the time of the earlier community and publishing runs, the nine coin packs had blank prices, quantities and product IDs. The wallet tests check the disabled checkout, shared balance, daily check-in and first-post debit. They do not initiate an Apple purchase. StoreKit Test transactions, Apple sandbox or production transactions, physical camera capture, signing for distribution and App Store submission are outside these results.
+
+## Wallet checkout on Gigi QA
+
+The shared Gigi Debug Run uses the US storefront in `Configuration/GigiCoins.storekit`. On November 27, 2026, `GigiPurchaseTests/testCatalogAndCancellation` passed on Gigi QA (iPhone 17 Pro, iOS 26.3). It opened Profile → My Wallet, checked all nine selectable quantities and prices, canceled the in-app confirmation, reopened checkout, canceled the native $0.99 payment sheet, and verified the unchanged local balance. [Wallet showing all nine prices](wallet-pack-prices.jpg).
+
+A separate run confirmed one 400-Coin Xcode purchase. The buying test stopped while the system success dialog was still open. StoreKit returned one unfinished transaction on relaunch. After the recovery fix, `GigiPurchaseTests/testRecoverExistingCredit` passed in 48.393 seconds using that original transaction. It showed exactly one +400 purchase in Activity and 400 test Coins, with the hosted account balance still at zero. It terminated the app and reopened Wallet with the launch marker disabled. All nine prices reappeared and the balance remained 400. [Wallet after relaunch](wallet-after-relaunch.jpg) · [Single credit in Activity](wallet-local-activity.jpg).
+
+To repeat catalog and cancellation coverage, run the shared Gigi scheme on Gigi QA once to activate the Xcode store, then select `testCatalogAndCancellation` with `TEST_RUNNER_GIGI_WALLET_ACCEPTANCE=1`. For checkout checks, supply the QA member credentials through `TEST_RUNNER_GIGI_WALLET_QA_EMAIL` and `TEST_RUNNER_GIGI_WALLET_QA_PASSWORD`. The recovery check only reads or settles an existing order. The separate purchase test creates a new local order and requires its own approved test scope. Apple sandbox and production checkout have not been exercised.
 
 ## Evidence
 
@@ -26,3 +34,57 @@ The nine coin packs have blank prices, quantities and product IDs. The wallet te
 | Wallet, publication and deletion | The publishing scope passed in run 10 in 140.626 seconds. It verified all nine unavailable pack slots, claimed the daily 10 Coins, and read the balance in Backpack. It imported a 7.048-second dance clip from the system picker, changed its trim and poster, previewed it, supplied a caption and rights confirmation, confirmed the one-time price, and received the server's review receipt. My Posts and work details showed Pending. Backpack showed 0 Coins. Deleting the member returned to account entry and subsequent sign-in failed. |
 
 Gigi's final QA checks confirmed that each of the three UI test addresses returned invalid credentials. The independent backend acceptance used three additional temporary identities and checked their removal separately. No purchase was initiated. The access-controlled diagnostic movies and run credentials are excluded from the project deliverables.
+
+## Moderation
+
+The Gigi QA two-member safety journey uses newly registered accounts. For video coverage, set `GIGI_QA_COMMUNITY_SCOPE=safety` and `GIGI_QA_SAFETY_CLIP` to the ID of an approved temporary work belonging to this run's peer. The test verifies ownership against the peer's authenticated snapshot before selecting the video. Account cleanup removes the temporary work and the reporter's records.
+
+The November 27 simulator run on Gigi QA (iPhone 17 Pro) exercised the player flag, cancellation, a successful report, the receipt over the Clips grid, removal of the video, a changed first remaining card, independent peer visibility and withdrawal in Settings after a relaunch. The same journey blocked the temporary dancer from the player’s creator profile, Home search and Messages. Each block returned to the originating tab, displayed its receipt and could be undone in Settings. The account-report receipt also appeared over the refreshed inbox. The final safety run passed with one executed XCTest and zero skips. The temporary accounts, video fixtures and associated fixture events were checked for removal. [Simulator receipts](moderation-receipts.jpg)
+
+A separate rolled-back database test used two isolated identities. It verified both orders of withdrawing a work report and unblocking its author, restoration of the saved work and conversation, denial of blocked sends, comment-only filtering, failed-write isolation, retry idempotence, self-report rejection and private operator history after undo.
+
+## Welcome and account forms
+
+The single welcome screen supersedes the three onboarding pages recorded above. An earlier build offered saved-account and guest actions. All three entry tests for that build passed on Gigi QA (iPhone 17 Pro, iOS 26.3.1) with zero skips. They covered a cold launch with and without a saved session, both form-switch links, the agreement PDFs, empty submissions and missing consent on both forms, retained email and checkbox state, successful registration, password clearing, email/password sign-in and logout. A signed-out visitor opened a bundled film and dismissed its discussion sign-in prompt back to the film. A returning member continued from that prompt into the same film's authenticated discussion. The registration test cleaned up its temporary account. [Welcome, sign-in and sign-up screenshots](account-entry.jpg)
+
+After adopting the group photograph from onboarding board 3, `testWelcomeAndAccountForms` passed again on Gigi QA with one test executed and zero skips. The 1206 × 2622 welcome screenshot was compared with the supplied board. The dancers retain their positions and scale, and the photograph reaches the top and bottom edges. Tapping **Welcome to Gigi** opened email sign-in. [Original design on the left and simulator capture on the right](welcome-guide-comparison.jpg)
+
+The current sign-in form ends with the **Sign up** link. After the footer change, both `testWelcomeAndAccountForms` and `testSavedSessionShowsSignInAfterRelaunch` passed on Gigi QA with zero skips. The checks covered both removed actions, a relaunch with an existing session, and switching between sign-in and registration. [Current account screens](account-entry.jpg)
+
+After the welcome cover retouch, the welcome-to-sign-in UI test passed on Gigi QA. The simulator capture shows one arm extending from each shoulder of the central dancer and a clear waistline. [Detail from the simulator](welcome-dancer-detail.jpg)
+
+The hand retouch was built and installed on Gigi QA (iPhone 17 Pro, iOS 26.3.1). All eleven edited regions in the 1206 × 2622 cold-launch welcome capture were checked against the revised cover. The group detail includes the raised hands, the central dancer, and both foreground dancers. [Simulator detail at capture resolution](welcome-dancer-detail.jpg)
+
+## Short-video controls
+
+On November 30, 2026, `testInteractiveClipPaging` passed on Gigi QA (iPhone 17 Pro, iOS 26.3.1), with one test executed and zero skips. The test checked the clip grid, work details, discussion and another creator’s published clip for the absence of the gift action. It also exercised playback, swipe paging and cancelling the report sheet for Footwork Exchange.
+
+## Personal profile shortcuts and clip covers
+
+On November 30, 2026, `testStudioProfileDisplayEdges` passed on Gigi QA (iPhone 17 Pro, iOS 26.3.1), with one test executed and zero skips. On the personal profile, the test verified that My Wallet and Daily Check-In occupy one row in that order, with equal widths and heights. It opened both destinations, confirmed the Backpack shortcut was absent, and checked the spacing above the collection tabs. Blocked Accounts and Language were available in Settings. [Personal profile](profile-shortcuts.jpg)
+
+In both All and Popular, tapping the avatar on a clip cover opened the corresponding dancer’s profile. Tapping the center of the same cover started that clip. Returning from either destination preserved the selected filter. The All case verified Blair Ellis’s profile and her clip “Float the last count.” [Clip covers](clip-cover-avatar.jpg)
+
+## Settings account actions
+
+On November 30, 2026, `testSettingsAccountActions` passed on Gigi QA (iPhone 17 Pro, iOS 26.3.1). Log Out appeared 24 points below Notifications, followed by Delete Account after a 10-point gap. Both buttons were centered. Both were narrower than the preference rows and provided at least 44 points of tap height. Each opened its own confirmation, and Cancel returned to Settings. [Settings screenshot](settings-account-actions.jpg)
+
+## Local voice and video previews
+
+On November 30, 2026, `testChatCallPreviews` passed on Gigi QA (iPhone 17 Pro, iOS 26.3.1). Both previews opened from Blair Ellis’s conversation with the microphone off. The speaker control toggled independently. Voice preview stayed muted when returning from the Home Screen. Video preview presented the native camera-unavailable alert on this simulator. Ending each preview returned to the same conversation with the unsent text intact. [Voice preview](chat-voice-preview.jpg)
+
+`testChatMicrophoneDenial` passed on the same simulator. The first microphone tap triggered the iOS permission prompt. After denial, Gigi showed its recovery alert, kept the microphone off and returned to the composer on exit. An earlier attempt was interrupted during sign-in by the system password prompt. Both completed checks ran without skips. Physical camera capture and switching, microphone levels with real input, and physical audio routing remain unverified. [Conversation controls](chat-preview-actions.jpg)
+
+After the three actions moved into the composer, `testChatCallPreviews` passed again on Gigi QA with one test executed and zero skips. The chat opened with the actions hidden. Tapping the plus revealed Photo, Voice preview, and Video preview below the input. Tapping the toggle again or editing the draft closed the panel. Canceling the system photo picker and ending each preview returned to the conversation with the draft intact.
+
+## Studio publisher profile
+
+On November 30, 2026, `testStudioPublisherProfile` passed on Gigi QA (iPhone 17 Pro, iOS 26.3.1). Searching for `gigi_studio` and tapping the result opened the publisher’s Videos tab. The captured profile showed the dance studio group photo on the cover and the same individual portrait on the profile and the video’s author button. [Publisher profile](studio-publisher-profile.jpg)
+
+## Community avatars across tabs
+
+On November 30, 2026, `testCommunityPortraitsAcrossTabs` passed on Gigi QA (iPhone 17 Pro, iOS 26.3.1). All ten directory portraits matched their account photos, and the test found distinct portraits in all 45 pairwise comparisons. Fourteen avatar samples from Home, Clips, the inbox, and a conversation header matched their source photos. Blair Ellis appeared with the same portrait in all four placements. [Directory portraits](community-portraits.jpg) · [Cross-page comparison](community-avatar-surfaces.jpg)
+
+## Messages and the first friend
+
+On November 30, 2026, the friends scope of `testTwoMemberCommunityJourney` passed on Gigi QA (iPhone 17 Pro, iOS 26.3.1). A member with one incoming follower and no outgoing follows saw the welcome card. Searching by username and following a dancer added one chat shortcut. Unfollowing that dancer restored the welcome card. A separate incoming conversation remained readable. Both temporary accounts were deleted after the test. [No friends](message-welcome.jpg) · [One friend](message-first-friend.jpg)

@@ -1,0 +1,32 @@
+# Gigi Studio community cast
+
+Eight fictional Gigi Studio characters have individual Auth identities, screen names, handles, portraits and private wallets. Their profile biographies identify the cast. The people in the licensed stock photographs and films illustrate these characters. The credits below identify the asset providers and photographers.
+
+| Character | Portrait and profile cover | Dance photograph | Performance footage |
+| --- | --- | --- | --- |
+| Aria Vale | [SHVETS production](https://www.pexels.com/photo/happy-woman-smiling-and-looking-at-camera-in-cafe-7516318/) | [Polina Tankilevitch](https://www.pexels.com/photo/woman-in-orange-long-sleeve-shirt-and-white-pants-dancing-5385708/) | [Urban trendy woman dancing, Mixkit](https://mixkit.co/free-stock-video/urban-trendy-woman-dancing-441/) |
+| Blair Ellis | [Davide Comunian](https://www.pexels.com/photo/portrait-of-young-woman-in-natural-light-outdoor-setting-34688815/) | [Mert Coşkun](https://www.pexels.com/photo/street-dance-pose-in-urban-setting-28996384/) | [Contemporary dancer in neon-lit studio, Mixkit](https://mixkit.co/free-stock-video/contemporary-dancer-in-neon-lit-studio-867/) |
+| Cleo Lane | [Studio Urbano](https://www.pexels.com/photo/portrait-of-a-young-woman-with-red-hair-outdoors-31936481/) | [Vika Glitter](https://www.pexels.com/photo/confident-young-hip-hop-dancer-performing-in-abandoned-yard-4080770/) | [Dynamic choreography by a girl on the street at night, Mixkit](https://mixkit.co/free-stock-video/dynamic-choreography-by-a-girl-on-the-street-at-night-51304/) |
+| Eden Hart | [Following NYC](https://www.pexels.com/photo/portrait-of-a-smiling-woman-in-urban-setting-36030315/) | [cottonbro studio](https://www.pexels.com/photo/a-woman-dancing-7974877/) | [Young black haired girl dancing, Mixkit](https://mixkit.co/free-stock-video/young-black-haired-girl-dancing-40367/) |
+| Isla Reed | [Gera Cejas](https://www.pexels.com/photo/stylish-summer-outdoor-female-portrait-photography-29146935/) | [Matt Stone](https://www.pexels.com/photo/a-woman-dancing-on-the-street-13200101/) | [Contemporary dance dancer doing movements and jumps, Mixkit](https://mixkit.co/free-stock-video/contemporary-dance-dancer-doing-movements-and-jumps-39904/) |
+| Jules Avery | [Alexander Mass](https://www.pexels.com/photo/portrait-of-brunette-woman-with-curly-hair-on-a-street-19397629/) | [RDNE Stock project](https://www.pexels.com/photo/a-woman-contemporary-dancing-near-the-graffiti-wall-8929822/) | [Silhouettes of two dancers under smoke and colored lights, Mixkit](https://mixkit.co/free-stock-video/silhouettes-of-two-dancers-under-smoke-and-colored-lights-33901/) |
+| Nora Wynn | [William Fortunato](https://www.pexels.com/photo/gorgeous-young-ethnic-woman-standing-on-street-in-contemporary-city-6140413/) | [Anastasiya Gepp](https://www.pexels.com/photo/woman-doing-ballet-dance-1984457/) | [Ballerina spinning and dancing, full shot, Mixkit](https://mixkit.co/free-stock-video/ballerina-spinning-and-dancing-full-shot-43219/) |
+| Tess Monroe | [Linneas Boland-Godbey](https://www.pexels.com/photo/brunette-woman-sitting-a-a-table-at-a-sidewalk-cafe-10561183/) | [Anastasia Shuraeva](https://www.pexels.com/photo/woman-dancing-ballet-in-a-studio-8935204/) | [Ballerina Performing Graceful Movements, Mixkit](https://mixkit.co/free-stock-video/ballerina-performing-graceful-movements-43472/) |
+
+Portraits use individual face-centered crops of real photographs. Profile headers use a wider crop of the same portrait. Each photo post uses a separate dance photograph. Each video poster comes from its own performance. Full performances retain the original aspect ratio and duration. Three representative frames from each source were reviewed. [Pexels License](https://www.pexels.com/license/) · [Mixkit Stock Video Free License](https://mixkit.co/license/#videoFree)
+
+## Publishing and access
+
+The account owner uploaded five objects per character to the private Gigi media bucket. Images and H.264 MP4s use the existing authenticated media flow. The file UUID incorporates its content digest. All 40 deployed objects were downloaded with account credentials and compared byte-for-byte with the prepared assets.
+
+The cast contributes eight clips, eight photo posts, four home tutorials and three entries in Footwork Exchange. Comments, likes, bookmarks, follows and text conversations are stored as ordinary records. Conversations and bookmarks are private to their participants. Counts use the same queries as member-generated content. A new member can browse the cast without acquiring a fabricated personal history.
+
+The first account, Aria Vale, has a populated inbox, following list, profile and Saved collection for an owner walkthrough. The owner-only credentials live in the Git-ignored local directory `.community-access/`. The seed file in `supabase/seeds/studio-cast.sql` is scoped to this deployment and checks the Auth identities and uploaded objects before publishing. After publication it skips replay to preserve subsequent activity.
+
+## Verification
+
+All eight identities signed in to the hosted project. Each could read a peer's signed portrait, poster and video, see the 16 approved cast works, and retrieve only its own private threads. The hosted database returned 35 cast comments, 56 likes, 34 bookmarks, 26 follows and 20 messages across nine conversations. Every message has two cast participants. The eight avatar files have distinct content digests and were reviewed together for repeated portraits.
+
+On November 30, 2026, the avatar review covered all ten active profiles. The nine hosted images decoded successfully and matched their storage checksums. Together with the publisher’s bundled portrait, the ten photos were visually distinct and had unique pixel digests. The contact sheet includes the eight studio characters and the editorial publisher. [Studio portraits](qa/community-portraits.jpg)
+
+On Gigi QA (iPhone 17 Pro, iOS 26.3), the first walkthrough verified landscape playback. A second walkthrough verified portrait playback, cast challenge entries, the following list and a saved dance. Both runs covered Home, creator photos, the All and Popular clip grids, discussion, inbox, chat and the signed-in profile. The second run used an isolated checkout of the community changes while the wallet implementation was being edited separately. [Simulator screenshots](qa/studio-community-preview.jpg)

@@ -30,7 +30,7 @@ struct GiftsScreen: View {
                 GeometryReader { bounds in
                     Artwork(work.cover).frame(width: bounds.size.width, height: bounds.size.height).clipped()
                 }
-                .overlay(.black.opacity(0.25)).ignoresSafeArea(edges: .bottom)
+                .overlay(.black.opacity(0.25)).ignoresSafeArea(.container)
                 VStack {
                     Spacer(minLength: 0)
                     picker
@@ -41,6 +41,7 @@ struct GiftsScreen: View {
             }
         }
         .communityPage("Send a Gift")
+        .toolbarBackground(.hidden, for: .navigationBar)
         .onAppear {
             if returningFromWallet { returningFromWallet = false; prompt = .confirm }
         }
@@ -104,8 +105,11 @@ struct GiftsScreen: View {
             }
         }
         .disabled(sending).foregroundStyle(.black).buttonStyle(.plain).padding(13)
-        .background(LinearGradient(colors: [Palette.lime, Palette.mint], startPoint: .top, endPoint: .bottom),
-                    in: UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20))
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20)
+                .fill(LinearGradient(colors: [Palette.lime, Palette.mint], startPoint: .top, endPoint: .bottom))
+                .ignoresSafeArea(.container, edges: .bottom)
+        }
     }
 
     private func stepperButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
