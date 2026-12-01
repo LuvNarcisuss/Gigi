@@ -319,10 +319,17 @@ struct ReportedItemsScreen: View {
             }.padding()
         }
         .communityPage("Reported Items")
-        .confirmationDialog("Withdraw this report?", isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } }),
-                            titleVisibility: .visible, presenting: selected) { item in
-            Button("Withdraw Report") { app.perform("withdrawReport", ["id": item.target, "kind": item.kind]) }
-            Button("Cancel", role: .cancel) {}
+        .fullScreenCover(item: $selected) { item in
+            ReportDialog(closeLabel: "Cancel", onClose: { selected = nil }) {
+                VStack(spacing: 12) {
+                    Text("Withdraw this report?").font(.headline).accessibilityAddTraits(.isHeader)
+                    ReportDialogButton(title: "Withdraw Report") {
+                        selected = nil
+                        app.perform("withdrawReport", ["id": item.target, "kind": item.kind])
+                    }
+                }
+            }
+            .presentationBackground(.clear)
         }
     }
 }

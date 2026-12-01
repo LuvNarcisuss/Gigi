@@ -23,11 +23,18 @@ enum SharedWorkURL {
 
 struct WorkShareLink: View {
     let work: Work
+    var iconOnly = false
 
     var body: some View {
         if work.status == "approved", let url = SharedWorkURL.link(for: work.id) {
             ShareLink(item: url, subject: Text(work.caption)) {
-                Label("Share Work", systemImage: "square.and.arrow.up")
+                if iconOnly {
+                    Image(systemName: "square.and.arrow.up")
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                        .accessibilityLabel("Share Work")
+                } else {
+                    Label("Share Work", systemImage: "square.and.arrow.up")
+                }
             }
         }
     }

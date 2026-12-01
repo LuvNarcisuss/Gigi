@@ -2,8 +2,15 @@ import SwiftUI
 import UIKit
 
 enum Route: Hashable {
-    case work(String), player(String), creator(String), chat(String), composer(String?), challenge(String)
+    case work(String, fromPlayer: Bool = false), player(String), creator(String), chat(String), composer(String?), challenge(String)
     case wallet, gifts(String), terms, privacy, community(CommunityRoute)
+
+    fileprivate var isPlayerOrWorkDetail: Bool {
+        switch self {
+        case .player, .work: return true
+        default: return false
+        }
+    }
 }
 
 @MainActor
@@ -16,19 +23,32 @@ final class GigiStore: ObservableObject {
     @Published var paths = Array(repeating: [Route](), count: 4)
     @Published private(set) var restored = false
     private var safetyOrders = Array(repeating: SafetyListOrder(), count: 4)
-    private var safetyReceipts: [Int: [SafetyAction]] = [:]
+    private var safetyReceipts: [Int: [SafetyReceipt]] = [:]
 
     func ordered<T>(_ rows: [T], list: String, tab: Int? = nil, id: KeyPath<T, String>) -> [T] {
         safetyOrders[tab ?? selectedTab].rows(rows, key: list, id: id)
     }
 
-    func moderate(_ action: SafetyAction) async throws {
+    func moderate(_ action: SafetyAction, onCommentReported: (() -> Void)? = nil) async throws {
         let tab = selectedTab
         let origin = paths[tab]
         let session = sessionID
         let key = action.operation + "/" + (action.fields["id"] ?? "")
         guard activeActions.insert(key).inserted else { return }
         defer { if sessionID == session { activeActions.remove(key) } }
+        if case .report(_, "comment", _) = action {
+            try await mutate(action.operation, action.fields)
+            guard sessionID == session else { throw CancellationError() }
+            safetyOrders[tab].refresh()
+            if selectedTab == tab && paths[tab] == origin { onCommentReported?() }
+            return
+        }
+        let reportingVideo: Bool
+        if case let .report(id, "work", _) = action {
+            reportingVideo = data.works.first { $0.id == id }?.kind == "video"
+        } else {
+            reportingVideo = false
+        }
         let form = modals.presentedForm
         try await synchronize({
             let snapshot = try await self.backend.action(action.operation, fields: action.fields)
@@ -43,6 +63,9 @@ final class GigiStore: ObservableObject {
             if path == origin {
                 switch action {
                 case .block: path.removeAll()
+                case .report where reportingVideo:
+                    // The player and its details can be stacked even when the player opened on a different clip.
+                    while path.last?.isPlayerOrWorkDetail == true { path.removeLast() }
                 case .report: if !path.isEmpty { path.removeLast() }
                 }
             }
@@ -51,24 +74,21 @@ final class GigiStore: ObservableObject {
                 switch route {
                 case let .chat(id): visible = snapshot.dancer(id)?.canMessage == true
                 case let .creator(id): visible = snapshot.dancer(id) != nil
-                case let .work(id), let .player(id): visible = snapshot.works.contains { $0.id == id }
+                case let .work(id, _), let .player(id): visible = snapshot.works.contains { $0.id == id }
                 default: visible = true
                 }
                 if visible { break }
                 path.removeLast()
             }
-            self.safetyReceipts[tab, default: []].append(action)
+            self.safetyReceipts[tab, default: []].append(action.receipt)
             self.paths[tab] = path
         }
     }
 
     func showSafetyReceipt(tab: Int, route: Route?) {
         guard selectedTab == tab, paths[tab].last == route,
-              let actions = safetyReceipts.removeValue(forKey: tab) else { return }
-        for action in actions {
-            let receipt = action.receipt
-            modals.show(receipt.title, receipt.message, afterNavigation: true)
-        }
+              let receipts = safetyReceipts.removeValue(forKey: tab) else { return }
+        for receipt in receipts { modals.show(receipt) }
     }
 
     private let backend = GigiBackend()
@@ -300,7 +320,15 @@ final class GigiStore: ObservableObject {
 
 @MainActor
 private final class ModalCenter {
-    private struct Notice { let title: String; let body: String; let afterNavigation: Bool; let onOK: () -> Void }
+    private enum Notice {
+        case alert(title: String, body: String, onOK: () -> Void)
+        case receipt(SafetyReceipt)
+
+        func hasMessage(_ message: String) -> Bool {
+            if case let .alert(_, body, _) = self { return body == message }
+            return false
+        }
+    }
     private var pending: [Notice] = []
     private var current: Notice?
 
@@ -328,9 +356,14 @@ private final class ModalCenter {
         }
     }
 
-    func show(_ title: String, _ body: String, afterNavigation: Bool = false, onOK: @escaping () -> Void = {}) {
-        if !afterNavigation && (current?.body == body || pending.contains(where: { $0.body == body })) { return }
-        pending.append(Notice(title: title, body: body, afterNavigation: afterNavigation, onOK: onOK))
+    func show(_ title: String, _ body: String, onOK: @escaping () -> Void = {}) {
+        if current?.hasMessage(body) == true || pending.contains(where: { $0.hasMessage(body) }) { return }
+        pending.append(.alert(title: title, body: body, onOK: onOK))
+        displayNext()
+    }
+
+    func show(_ receipt: SafetyReceipt) {
+        pending.append(.receipt(receipt))
         displayNext()
     }
 
@@ -342,7 +375,7 @@ private final class ModalCenter {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.displayNext() }
             return
         }
-        if next.afterNavigation && (presenter.presentedViewController != nil || presenter.transitionCoordinator != nil) {
+        if case .receipt = next, presenter.presentedViewController != nil || presenter.transitionCoordinator != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.displayNext() }
             return
         }
@@ -352,12 +385,28 @@ private final class ModalCenter {
             return
         }
         current = pending.removeFirst()
-        let dialog = UIAlertController(title: next.title, message: next.body, preferredStyle: .alert)
-        dialog.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in
-            next.onOK()
-            self?.current = nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.displayNext() }
-        })
-        presenter.present(dialog, animated: true)
+        switch next {
+        case .receipt(let receipt):
+            let dialog = UIHostingController(rootView: SafetyReceiptDialog(receipt: receipt) { [weak self, weak presenter] in
+                guard let dialog = presenter?.presentedViewController, !dialog.isBeingDismissed else { return }
+                dialog.dismiss(animated: true) {
+                    self?.current = nil
+                    self?.displayNext()
+                }
+            })
+            dialog.modalPresentationStyle = .overFullScreen
+            dialog.modalTransitionStyle = .crossDissolve
+            dialog.view.backgroundColor = .clear
+            dialog.view.accessibilityViewIsModal = true
+            presenter.present(dialog, animated: true)
+        case let .alert(title, body, onOK):
+            let dialog = UIAlertController(title: title, message: body, preferredStyle: .alert)
+            dialog.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in
+                onOK()
+                self?.current = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.displayNext() }
+            })
+            presenter.present(dialog, animated: true)
+        }
     }
 }

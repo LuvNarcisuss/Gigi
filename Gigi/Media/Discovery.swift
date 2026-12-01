@@ -371,6 +371,7 @@ struct WorkReaction: View {
 struct ClipsScreen: View {
     @EnvironmentObject private var app: GigiStore
     @SceneStorage("gigiClipsPopular") private var popular = false
+    @State private var selectedClip: Work?
 
     var body: some View {
         ScrollView {
@@ -398,11 +399,48 @@ struct ClipsScreen: View {
                     CommunityEmpty(title: popular ? "No popular clips this week." : "No clips available yet.")
                     if popular { Button("Browse All Clips") { popular = false }.foregroundStyle(Palette.mint) }
                 }
-                WorkGrid(works: popular ? works : app.ordered(works, list: "clips-false", tab: 1, id: \.id))
+                WorkGrid(works: popular ? works : app.ordered(works, list: "clips-false", tab: 1, id: \.id)) { work in
+                    if app.requireAccount() { selectedClip = work }
+                }
             }.padding(.horizontal, 14).padding(.bottom, 20)
         }
         .background(Color.black).foregroundStyle(.white).buttonStyle(.plain)
         .refreshable { await app.refresh(reorderLists: true) }
+        .fullScreenCover(item: $selectedClip) { work in
+            ClipCoverOptions(work: work)
+                .presentationBackground(.clear)
+        }
+    }
+}
+
+private struct ClipCoverOptions: View {
+    private enum Step { case actions, report, confirmBlock }
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let work: Work
+    @State private var step = Step.actions
+
+    var body: some View {
+        switch step {
+        case .actions:
+            ReportDialog(onClose: { dismiss() }) {
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 9)) : AnyLayout(HStackLayout(spacing: 22))
+                layout {
+                    ReportDialogButton(title: "Block Dancer", icon: "minus.circle.fill", iconColor: .orange) {
+                        step = .confirmBlock
+                    }
+                    ReportDialogButton(title: "Report Clip", icon: "exclamationmark.circle.fill") {
+                        step = .report
+                    }
+                }
+                .padding(10)
+            }
+        case .report:
+            MediaReportDialog(id: work.id, kind: "work")
+        case .confirmBlock:
+            BlockDancerDialog(authorID: work.authorID)
+        }
     }
 }
 
@@ -410,6 +448,7 @@ struct WorkGrid: View {
     @EnvironmentObject private var app: GigiStore
     @Environment(\.dynamicTypeSize) private var typeSize
     let works: [Work]
+    var onMore: ((Work) -> Void)? = nil
 
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 9) {
@@ -431,6 +470,19 @@ struct WorkGrid: View {
                                 cardFooter(work)
                             }
                             .frame(width: cell.size.width, height: cell.size.height)
+                            .overlay(alignment: .topTrailing) {
+                                if let onMore, work.kind == "video", work.authorID != app.userID {
+                                    Button { onMore(work) } label: {
+                                        CommunityIcon(name: "moreIcon", size: 24)
+                                            .background { Circle().fill(.black).padding(2) }
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("More options for \(work.caption.isEmpty ? work.style : work.caption)")
+                                    .accessibilityIdentifier("clip.more.\(work.id)")
+                                }
+                            }
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                             .overlay {
                                 RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.84), lineWidth: 1)

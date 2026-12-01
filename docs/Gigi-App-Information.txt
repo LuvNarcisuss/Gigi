@@ -1,0 +1,23 @@
+App Name: Gigi
+Bundle ID: app.gigi.dance
+Suggested App Store Category: Social Networking
+Terms of Use: https://kupmpskbsydgdgadjhvv.supabase.co/functions/v1/agreements/2026-11-27/terms.pdf
+Privacy Policy: https://kupmpskbsydgdgadjhvv.supabase.co/functions/v1/agreements/2026-11-27/privacy.pdf
+
+App Description:
+Gigi is a dance community where you can learn a routine one move at a time and share your own take. Find a clip that makes you want to get up, practice the tricky part, and see how other dancers approach the same challenge.
+
+Practice the part you want to learn
+Open a tutorial from Home or browse popular dance clips. When the footwork gets tricky, slow the video to half speed or three-quarter speed. Set a loop around the steps you want to repeat, then try them again at full speed. Save the clip for your next practice.
+
+Join the weekly challenge
+Read the prompt on Home and watch other dancers' entries. When you're ready, tap Create My Entry to record your version or choose a video you've already filmed. Submit it before the deadline and check its review status in My Posts.
+
+Share a clip or a rehearsal photo
+Trim a dance video to 60 seconds or less, choose a cover frame, and add a caption. You can also share a photo from rehearsal or keep a draft for later. Your first submission costs 10 Coins when it's accepted for review. That unlocks future posting for your account.
+
+Get to know the dancers
+Tap a dancer's portrait to see more of their work and follow them. Leave a comment on a clip, reply to another dancer, or take the conversation to Messages. In a private chat, you can send a photo or listen back to a voice message before sending it.
+
+Come back for your next session
+Your profile keeps your videos, photos, and saved routines together. Daily check-in starts at 10 Coins and reaches 80 Coins on the eighth check-in. Open My Wallet to see your balance and recent activity.

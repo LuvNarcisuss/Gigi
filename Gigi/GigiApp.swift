@@ -54,9 +54,8 @@ private struct GigiEntryFlow: View {
                     app.fail("This work is unavailable.")
                     return
                 }
-                if app.paths[app.selectedTab].last != .work(destination.id) {
-                    app.open(.work(destination.id))
-                }
+                if case .work(destination.id, _) = app.paths[app.selectedTab].last { return }
+                app.open(.work(destination.id))
             }
             .onChange(of: app.userID) { previous, current in
                 if previous != nil && current == nil && stage == .community {
@@ -142,7 +141,7 @@ private struct GigiShell: View {
     }
     @ViewBuilder private func destination(_ route: Route) -> some View {
         switch route {
-        case .work(let id): WorkScreen(id:id)
+        case .work(let id, _): WorkScreen(id:id)
         case .player(let id): PlayerScreen(id:id)
         case .creator(let id): CreatorScreen(id:id)
         case .chat(let id): ChatScreen(id:id)

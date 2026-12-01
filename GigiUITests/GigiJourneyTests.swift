@@ -243,15 +243,20 @@ final class GigiJourneyTests: XCTestCase {
             try expect(action, "Action in the tray")
             XCTAssertGreaterThan(action.frame.midY, toggle.frame.midY)
         }
+        XCTAssertEqual(voice.label, "Voice Call")
+        XCTAssertEqual(video.label, "Video Call")
         XCTAssertLessThan(photo.frame.midX, voice.frame.midX)
         XCTAssertLessThan(voice.frame.midX, video.frame.midX)
-        try capturePage("ChatPreviewActions")
+        try capturePage("ChatCallActions")
         try tap(toggle, "Collapse composer actions")
         try waitUntil("Collapsed actions") { !photo.exists && !voice.exists && !video.exists }
         try tap(toggle, "Reopen composer actions")
-        let draftText = "Count the last eight"
-        try enter(draftText, into: draft, name: "Leave a message in the composer")
-        try waitUntil("Typing to close the actions") { !photo.exists && !voice.exists && !video.exists }
+        try revealAndTap(draft, "Focus the conversation draft")
+        if !app.buttons["Send message"].isEnabled {
+            draft.typeText("Count the last eight")
+        }
+        let draftText = try XCTUnwrap(draft.value as? String)
+        try waitUntil("Focusing the draft to close the actions") { !photo.exists && !voice.exists && !video.exists }
 
         try tap(toggle, "Open actions from the composer")
         try tap(photo, "Choose a photo")
@@ -260,13 +265,23 @@ final class GigiJourneyTests: XCTestCase {
         XCTAssertFalse(photo.exists)
         XCTAssertEqual(draft.value as? String, draftText)
 
-        for (mode, title) in [("voice", "Voice preview"), ("video", "Video preview")] {
+        for (mode, title) in [("voice", "Voice Call"), ("video", "Video Call")] {
             let entry = app.buttons["chat.call." + mode]
             try tap(toggle, "Open actions for " + title)
             try tap(entry, title)
             if mode == "video" { try dismissCameraPrompts() }
-            try expect(app.staticTexts[title], "Local preview title")
-            try expect(app.staticTexts["Blair Ellis"], "Selected dancer in the preview")
+            let callScreen = app.descendants(matching: .any).matching(identifier: "chat.call.screen").firstMatch
+            let header = callScreen.staticTexts["chat.call.nickname"]
+            try waitUntil("Call header to become visible") { header.exists && header.isHittable }
+            attach(mode == "voice" ? "ChatVoiceCall" : "ChatVideoCall")
+            XCTAssertEqual(header.label, "Blair Ellis")
+            let nicknames = callScreen.staticTexts.matching(NSPredicate(format: "label == %@", "Blair Ellis"))
+            try waitUntil("Exactly one visible nickname") {
+                nicknames.allElementsBoundByIndex.filter(\.isHittable).count == 1
+            }
+            let modeTitles = ["Voice preview", "Video preview", "Voice Call", "Video Call"]
+            let extraTitles = callScreen.staticTexts.matching(NSPredicate(format: "label IN[c] %@", modeTitles))
+            XCTAssertFalse(extraTitles.allElementsBoundByIndex.contains(where: \.isHittable), "The nickname is the only call title.")
             let microphone = app.buttons["chat.call.microphone"]
             let speaker = app.buttons["chat.call.speaker"]
             try expect(microphone, "Microphone control")
@@ -290,8 +305,7 @@ final class GigiJourneyTests: XCTestCase {
                 }
                 XCTAssertEqual(microphone.value as? String, "Off")
             }
-            attach(mode == "voice" ? "ChatVoicePreview" : "ChatVideoPreview")
-            try tap(app.buttons["chat.call.end"], "End the local preview")
+            try tap(app.buttons["chat.call.end"], "End the call")
             try expect(toggle, "Return to the same conversation")
             XCTAssertFalse(entry.exists)
             XCTAssertEqual(draft.value as? String, draftText)
@@ -423,13 +437,7 @@ final class GigiJourneyTests: XCTestCase {
         drag(from: 0.67, to: 0.27, speed: 850, hold: 0)
         drag(from: 0.67, to: 0.27, speed: 850, hold: 0)
         try check(captions[2])
-        try tap(app.buttons["Clip options"], "Open clip navigation")
-        let previous = app.buttons["Previous Clip"].firstMatch
-        try expect(previous, "Previous clip menu action")
-        let target = previous.frame
-        XCTAssertTrue(app.frame.contains(CGPoint(x: target.midX, y: target.midY)))
-        app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: target.midX, dy: target.midY)).tap()
+        drag(from: 0.30, to: 0.77, speed: 520, hold: 0)
         try check(captions[1])
         try tap(app.buttons["player.details"], "Open the current work")
         try expect(app.staticTexts["Discussion"], "Work discussion")
@@ -558,6 +566,42 @@ final class GigiJourneyTests: XCTestCase {
         XCTAssertFalse(app.buttons["Message"].exists, "An editorial publisher cannot receive a private message.")
         try capturePage("StudioPublisherProfile")
 
+        let actions = app.buttons["More actions"]
+        try tap(actions, "Open publisher actions")
+        let block = app.buttons["Block"]
+        let report = app.buttons["Report"]
+        let close = app.buttons["Close"]
+        try expect(block, "Block card")
+        try expect(report, "Report card")
+        try expect(close, "Close publisher actions")
+        XCTAssertLessThan(block.frame.midX, report.frame.midX)
+        XCTAssertGreaterThan(close.frame.minY, report.frame.maxY)
+        attach("PublisherSafetyActions")
+        try tap(close, "Dismiss publisher actions")
+        try tap(actions, "Reopen publisher actions")
+        try tap(block, "Open block confirmation")
+        let confirmation = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Block Gigi Studio?")).firstMatch
+        try expect(confirmation, "Block confirmation for the publisher")
+        try expect(block, "Destructive block action awaiting confirmation")
+        attach("PublisherBlockConfirmation")
+        if app.buttons["Cancel"].exists {
+            try tap(app.buttons["Cancel"], "Cancel blocking the publisher")
+        } else {
+            let backdrop = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+            XCTAssertFalse(block.frame.contains(backdrop.screenPoint))
+            backdrop.tap()
+        }
+        try waitUntil("Block confirmation dismissed") { !confirmation.exists }
+        try tap(actions, "Reopen actions after cancelling")
+        try tap(report, "Open publisher report reasons")
+        for reason in ["Sexual Content", "Abusive Language", "Religious Discrimination", "Incorrect Content", "Gender Discrimination"] {
+            try expect(app.buttons[reason], "Publisher report reason " + reason)
+        }
+        attach("PublisherReportReasons")
+        try tap(close, "Dismiss without reporting the publisher")
+        try expect(app.staticTexts["@gigi_studio"], "Publisher profile after cancelling the report")
+
         let videoAuthor = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "clip.author.")).firstMatch
         try reveal(videoAuthor, "Author avatar on the publisher’s video")
         XCTAssertEqual(videoAuthor.label, "View Gigi Studio profile")
@@ -604,7 +648,11 @@ final class GigiJourneyTests: XCTestCase {
         try revealAndTap(checkIn, "Open the check-in shortcut")
         try expect(app.navigationBars["Daily Check-In"], "Check-in calendar")
         try back()
+    }
 
+    @MainActor
+    func testClipCoverControls() throws {
+        try startStudioSession()
         try tap(app.buttons["Clips"], "Open short videos")
         for filter in ["All", "Popular"] {
             try checkClipCover(filter: filter)
@@ -667,7 +715,14 @@ final class GigiJourneyTests: XCTestCase {
         if filter == "All" {
             XCTAssertEqual(name, "Blair Ellis")
             XCTAssertEqual(caption, "Float the last count")
+            let more = app.buttons["clip.more." + id]
+            try expect(more, "More button on the creator’s clip")
             attach("ClipCover")
+            try tap(more, "Open the clip's cover menu")
+            try expect(app.buttons["Report Clip"], "Report this clip")
+            try expect(app.buttons["Block Dancer"], "Block this creator")
+            attach("ClipCoverActions")
+            try tap(app.buttons["Close"], "Dismiss the cover menu")
         }
         XCTAssertGreaterThanOrEqual(avatar.frame.width, 44)
         XCTAssertGreaterThanOrEqual(avatar.frame.height, 44)
@@ -730,10 +785,12 @@ final class GigiJourneyTests: XCTestCase {
         try tap(app.buttons["Home"], "Home")
         try tap(app.buttons["View Blair Ellis"], "Open creator profile")
         try tap(app.buttons["More actions"], "Creator actions")
-        try capturePage("EdgeProfileActions")
+        try expect(app.buttons["Block"], "Creator block card")
+        try expect(app.buttons["Report"], "Creator report card")
+        attach("EdgeProfileActions")
         try tap(app.buttons["Report"], "Read report categories")
         try expect(app.staticTexts["Report Type"], "Report categories")
-        try capturePage("EdgeReport")
+        attach("EdgeReport")
         try tap(app.buttons["Close"], "Close without reporting")
         try tap(app.buttons["Back"].firstMatch, "Return to Home")
         try revealAndTap(app.buttons["Play Bounce from the shoulders"], "Open a landscape tutorial")
@@ -1520,12 +1577,23 @@ extension GigiJourneyTests {
         XCTAssertLessThan(try meanColor(x: 0.32, y: 0.25).max() ?? 255, 12, "The area above this landscape frame should be letterboxed.")
         XCTAssertGreaterThan(try meanColor(x: 0.30, y: 0.50).max() ?? 0, 30, "The dancer's source frame should be visible.")
         attach("FullWidthFootworkAtSixSeconds")
-        try tap(app.buttons["Clip options"], "Open clip options")
         try expect(app.buttons["Share Work"], "Public clip sharing")
-        try tap(app.buttons["Refresh Clips"], "Refresh the clip queue")
+        try tap(app.buttons["player.refresh"], "Refresh the clip queue")
         try expect(app.buttons["player.surface"], "Keep the current practice clip")
         XCTAssertEqual(app.buttons["player.surface"].value as? String, "Footwork Exchange")
         let url = try XCTUnwrap(URL(string: "gigi://work/" + workID))
+        let shareSheet = app.otherElements["ActivityListView"]
+        try tap(app.buttons["Share Work"], "Share from the player footer")
+        try expect(shareSheet, "Native sharing from the player")
+        let sharedLink = shareSheet.descendants(matching: .any).matching(NSPredicate(format: "label == %@", url.absoluteString)).firstMatch
+        try expect(sharedLink, "The player shares the current work")
+        let closeShare = shareSheet.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Cancel", "Dismiss"])).firstMatch
+        if closeShare.exists && closeShare.isHittable {
+            try tap(closeShare, "Dismiss native sharing")
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.14)).tap()
+        }
+        try waitUntil("Player recovered after native sharing") { !shareSheet.exists }
         XCUIDevice.shared.system.open(url)
         try expect(app.staticTexts["Discussion"], "Open the shared public work", timeout: 25)
         try expect(app.staticTexts["Footwork Exchange"], "The link resolves to its original work")
@@ -1535,7 +1603,6 @@ extension GigiJourneyTests {
         try tap(app.alerts.buttons["OK"], "Dismiss the unavailable link")
         try tap(app.buttons["Work options"], "Open work actions")
         try tap(app.buttons["Share Work"], "Open native sharing")
-        let shareSheet = app.otherElements["ActivityListView"]
         try expect(shareSheet, "The native share sheet")
         try expect(shareSheet.descendants(matching: .any).matching(NSPredicate(format: "label == %@", url.absoluteString)).firstMatch,
                    "The share sheet contains the exact public work link")

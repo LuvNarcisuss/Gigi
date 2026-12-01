@@ -17,11 +17,43 @@ enum SafetyAction {
         }
     }
 
-    var receipt: (title: String, message: String) {
+    var receipt: SafetyReceipt {
         switch self {
-        case .report: return ("Report received", "Your report was submitted for review.")
-        case .block: return ("Dancer blocked", "Their works and messages are now hidden.")
+        case .report: return .report
+        case .block: return .block
         }
+    }
+}
+
+struct SafetyReceipt {
+    let title: String
+    let message: String
+    let accessibilityID: String
+
+    static let report = Self(title: "Report received", message: "Your report was submitted for review.",
+                             accessibilityID: "report.receipt")
+    static let block = Self(title: "Dancer blocked", message: "Their works and messages are now hidden.",
+                            accessibilityID: "block.receipt")
+}
+
+struct SafetyReceiptDialog: View {
+    var receipt: SafetyReceipt = .report
+    let onAcknowledge: () -> Void
+
+    var body: some View {
+        ReportDialog(onClose: onAcknowledge) {
+            VStack(spacing: 12) {
+                Text(receipt.title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Text(receipt.message)
+                    .font(.subheadline)
+                    .multilineTextAlignment(.center)
+                ReportDialogButton(title: "OK", action: onAcknowledge)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(receipt.accessibilityID)
     }
 }
 

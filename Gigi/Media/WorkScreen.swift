@@ -32,7 +32,8 @@ struct WorkScreen: View {
                                 }
                             }.font(.caption)
                             DanceTitle("Discussion")
-                            DiscussionRows(workID: id, replyTargetID: $replyTargetID)
+                            DiscussionRows(workID: id, replyTargetID: $replyTargetID,
+                                           onCommentReportAcknowledged: returnToVideo)
                         } else {
                             Text(work.status.capitalized).font(.headline).foregroundStyle(Palette.mint)
                             if let reason = work.reason, !reason.isEmpty { Text(reason) }
@@ -59,7 +60,10 @@ struct WorkScreen: View {
                         } label: { Label("Work options", systemImage: "ellipsis.circle.fill") }
                     }
                 }
-            } else { SharedRecovery(message: "This work is unavailable.") }
+            } else if case .work(id, _) = app.paths[app.selectedTab].last,
+                      app.data.reports?.contains(where: { $0.kind == "work" && $0.target == id }) != true {
+                SharedRecovery(message: "This work is unavailable.")
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black).foregroundStyle(.white).buttonStyle(.plain)
@@ -68,11 +72,25 @@ struct WorkScreen: View {
             Button("Remove Work", role: .destructive) { app.perform("removeWork", ["id": id]) { dismiss() } }
             Button("Cancel", role: .cancel) {}
         }
-        .sheet(item: $reportTarget) { target in MediaReportSheet(id: target.id, kind: target.kind) }
+        .fullScreenCover(item: $reportTarget) { target in
+            MediaReportDialog(id: target.id, kind: target.kind)
+        }
         .confirmationDialog("Block this dancer?", isPresented: $blocking, titleVisibility: .visible) {
             if let work { BlockDancerButton(id: work.authorID) }
         }
         .navigationDestination(item: $revision) { work in ComposerScreen(challengeID: work.challengeID, revision: work) }
+    }
+
+    private func returnToVideo() {
+        let tab = app.selectedTab
+        var path = app.paths[tab]
+        guard work?.kind == "video", case .work(id, let fromPlayer) = path.popLast() else { return }
+        // Only the player that opened Details is guaranteed to be showing this video.
+        if fromPlayer, case .player? = path.last {
+            app.paths[tab] = path
+        } else {
+            app.paths[tab] = path + [.player(id)]
+        }
     }
 
     private func media(_ work: Work) -> some View {
@@ -103,7 +121,7 @@ struct WorkScreen: View {
     }
 }
 
-private struct ReportTarget: Identifiable {
+struct ReportTarget: Identifiable {
     let id: String
     let kind: String
 }
@@ -121,44 +139,49 @@ struct BlockDancerButton: View {
     }
 }
 
-struct MediaReportSheet: View {
+struct MediaReportDialog: View {
     @EnvironmentObject private var app: GigiStore
     @Environment(\.dismiss) private var dismiss
     let id: String
     let kind: String
+    var onCommentReported: (() -> Void)? = nil
     @State private var submitting = false
 
-
     var body: some View {
-        VStack(spacing: 10) {
-            Text("Report \(kind.capitalized)").font(.title2.bold()).padding(.vertical, 10)
-            ForEach(SafetyAction.reasons, id: \.self) { reason in
-                Button(reason) {
-                    guard !submitting else { return }
-                    submitting = true
-                    Task {
-                        defer { submitting = false }
-                        do {
-                            try await app.moderate(.report(id: id, kind: kind, reason: reason))
-                        }
-                        catch { app.present(error) }
-                    }
-                }
-                .frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(.black)
-                .background(.white, in: RoundedRectangle(cornerRadius: 10))
-            }
-            Button("Cancel") { dismiss() }.frame(minHeight: 44)
-        }.interactiveDismissDisabled(submitting).disabled(submitting).padding(20).frame(maxHeight: .infinity)
-            .background(Palette.gradient).foregroundStyle(.black).presentationDetents([.medium, .large])
+        ReportDialog(closeLabel: "Cancel", onClose: { if !submitting { dismiss() } }) {
+            ReportReasonList(title: "Report \(kind.capitalized)", select: submit)
+        }
+        .disabled(submitting)
+        .interactiveDismissDisabled(submitting)
+        .presentationBackground(.clear)
+    }
+
+    private func submit(_ reason: String) {
+        guard !submitting else { return }
+        submitting = true
+        Task {
+            defer { submitting = false }
+            do {
+                try await app.moderate(.report(id: id, kind: kind, reason: reason),
+                                       onCommentReported: onCommentReported)
+            } catch { app.present(error) }
+        }
     }
 }
 
 struct DiscussionRows: View {
+    private enum ReportStep {
+        case actions, reasons(ReportTarget), received, acknowledged, confirmBlock(DanceComment)
+    }
+
     @EnvironmentObject private var app: GigiStore
+    @Environment(\.dynamicTypeSize) private var typeSize
     let workID: String
     @Binding var replyTargetID: String?
     var openProfile: ((Route) -> Void)? = nil
-    @State private var report: ReportTarget?
+    let onCommentReportAcknowledged: () -> Void
+    @State private var selectedComment: DanceComment?
+    @State private var reportStep = ReportStep.actions
     @State private var removal: DanceComment?
     @State private var blocking: DanceComment?
 
@@ -190,21 +213,23 @@ struct DiscussionRows: View {
                     .accessibilityLabel("Reply")
                     .accessibilityHint("Reply to \(dancer?.name ?? "this dancer")")
                     .accessibilityIdentifier("discussion.reply." + comment.id)
-                    Menu {
+                    Group {
                         if app.userID == comment.authorID {
-                            Button("Remove Comment", role: .destructive) { removal = comment }
+                            Menu {
+                                Button("Remove Comment", role: .destructive) { removal = comment }
+                            } label: { optionsIcon }
                         } else {
-                            Button("Report Comment") { report = ReportTarget(id: comment.id, kind: "comment") }
-                            Button("Report Dancer") { report = ReportTarget(id: comment.authorID, kind: "account") }
-                            Button("Block Dancer", role: .destructive) { blocking = comment }
+                            Button { selectedComment = comment } label: { optionsIcon }
                         }
-                    } label: {
-                        Image(systemName: "ellipsis").rotationEffect(.degrees(90)).frame(width: 44, height: 44).contentShape(Rectangle())
                     }.accessibilityLabel("Comment options")
+                        .accessibilityIdentifier("discussion.options." + comment.id)
                 }.padding(.leading, parent == nil ? 0 : 18)
             }
         }
-        .sheet(item: $report) { target in MediaReportSheet(id: target.id, kind: target.kind) }
+        .fullScreenCover(item: $selectedComment, onDismiss: finishCommentOptions) { comment in
+            commentPanel(for: comment)
+                .presentationBackground(.clear)
+        }
         .confirmationDialog("Block this dancer?", isPresented: Binding(get: { blocking != nil }, set: { if !$0 { blocking = nil } }),
                             titleVisibility: .visible, presenting: blocking) { comment in
             BlockDancerButton(id: comment.authorID)
@@ -214,6 +239,53 @@ struct DiscussionRows: View {
                             titleVisibility: .visible, presenting: removal) { comment in
             Button("Remove Comment", role: .destructive) { app.perform("removeComment", ["id": comment.id]) }
             Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var optionsIcon: some View {
+        Image(systemName: "ellipsis").rotationEffect(.degrees(90))
+            .frame(width: 44, height: 44).contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func commentPanel(for comment: DanceComment) -> some View {
+        switch reportStep {
+        case .actions, .confirmBlock:
+            ReportDialog(closeLabel: "Cancel", onClose: { selectedComment = nil }) {
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 9)) : AnyLayout(HStackLayout(spacing: 8))
+                layout {
+                    ReportDialogButton(title: "Block Dancer", icon: "minus.circle.fill", iconColor: .orange) {
+                        reportStep = .confirmBlock(comment)
+                        selectedComment = nil
+                    }
+                    ReportDialogButton(title: "Report Comment", icon: "exclamationmark.circle.fill") {
+                        reportStep = .reasons(ReportTarget(id: comment.id, kind: "comment"))
+                    }
+                    ReportDialogButton(title: "Report Dancer", icon: "exclamationmark.circle.fill") {
+                        reportStep = .reasons(ReportTarget(id: comment.authorID, kind: "account"))
+                    }
+                }
+            }
+        case .reasons(let target):
+            MediaReportDialog(id: target.id, kind: target.kind) {
+                if replyTargetID == target.id { replyTargetID = nil }
+                reportStep = .received
+            }
+        case .received, .acknowledged:
+            SafetyReceiptDialog {
+                reportStep = .acknowledged
+                selectedComment = nil
+            }
+            .interactiveDismissDisabled()
+        }
+    }
+
+    private func finishCommentOptions() {
+        let dismissedStep = reportStep
+        reportStep = .actions
+        switch dismissedStep {
+        case .acknowledged: onCommentReportAcknowledged()
+        case .confirmBlock(let comment): blocking = comment
+        default: break
         }
     }
 }
@@ -303,7 +375,11 @@ struct DiscussionSheet: View {
                 DanceTitle("Comments"); Spacer()
                 Button { dismiss() } label: { Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle()) }.accessibilityLabel("Close")
             }
-            ScrollView { DiscussionRows(workID: workID, replyTargetID: $replyTargetID, openProfile: openProfile).frame(maxWidth: .infinity, alignment: .leading) }
+            ScrollView {
+                DiscussionRows(workID: workID, replyTargetID: $replyTargetID, openProfile: openProfile,
+                               onCommentReportAcknowledged: { dismiss() })
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             DiscussionInput(workID: workID, replyTargetID: $replyTargetID)
         }
         .padding(.horizontal, 16).padding(.top, 10)

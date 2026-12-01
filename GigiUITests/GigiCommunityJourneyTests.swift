@@ -3,6 +3,77 @@ import XCTest
 
 final class GigiCommunityJourneyTests: XCTestCase {
     @MainActor
+    func testCommentAndClipReportDestinations() async throws {
+        continueAfterFailure = false
+        let env = ProcessInfo.processInfo.environment
+        let requested = env["GIGI_QA_SAFETY_CLIP"] ?? env["TEST_RUNNER_GIGI_QA_SAFETY_CLIP"]
+        guard let requested, let clipID = UUID(uuidString: requested)?.uuidString.lowercased() else {
+            throw XCTSkip("Supply a temporary approved work for the comment report journey.")
+        }
+        let autoFillWasEnabled = try DevicePrompts.setLabAutoFill(false)
+        addTeardownBlock { @MainActor in
+            if autoFillWasEnabled { try DevicePrompts.setLabAutoFill(true) }
+        }
+        let member = try CommunityQAAccount(role: "COMMUNITY")
+        let peer = try CommunityQAAccount(role: "PEER")
+        guard member.email != peer.email else { throw CommunityQAError("Use distinct QA accounts.") }
+        addTeardownBlock { try await peer.cleanup() }
+        addTeardownBlock { try await member.cleanup() }
+        let me = try await member.create()
+        let other = try await peer.create()
+        try await peer.verify("Approved video owned by this run's peer", attempts: 120) {
+            $0.works.contains { $0.id == clipID && $0.authorID == other && $0.kind == "video" && $0.status == "approved" }
+        }
+        let source = try await peer.snapshot()
+        let clip = try XCTUnwrap(source.works.first { $0.id == clipID })
+        let sheetComment = UUID().uuidString.lowercased()
+        let detailComment = UUID().uuidString.lowercased()
+        let linkedComment = UUID().uuidString.lowercased()
+        _ = try await peer.action("comment", ["id": clipID, "requestID": sheetComment, "text": "The turn lands on the last count."])
+        _ = try await peer.action("comment", ["id": clipID, "requestID": detailComment, "text": "The final step follows the kick."])
+        _ = try await peer.action("comment", ["id": clipID, "requestID": linkedComment, "text": "Keep the same timing on the way back."])
+
+        let ui = CommunityUI(app: XCUIApplication()) { name, shot in
+            let attachment = XCTAttachment(screenshot: shot)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            self.add(attachment)
+        }
+        do {
+            try ui.signIn(email: member.email, password: member.password, owner: me)
+            try ui.swipeToPeerClip(clip)
+            try ui.reportComment(sheetComment, on: clip, from: .discussion)
+            try await member.verify("Comment report retained the work and its other comment") {
+                $0.works.contains { $0.id == clipID } && $0.reports.contains { $0.target == sheetComment }
+                    && !$0.comments.contains { $0.id == sheetComment } && $0.comments.contains { $0.id == detailComment }
+            }
+            try ui.reportComment(detailComment, on: clip, from: .details)
+            try await member.verify("Only the second reported comment was removed from the visible thread") {
+                $0.works.contains { $0.id == clipID } && $0.reports.contains { $0.target == detailComment }
+                    && !$0.comments.contains { $0.id == detailComment }
+            }
+            try ui.reportPlayingClip(clip)
+            try await member.verify("The reported clip was hidden from its reporter") {
+                !$0.works.contains { $0.id == clipID } && $0.reports.contains { $0.target == clipID }
+            }
+            _ = try await member.action("withdrawReport", ["id": clipID, "kind": "work"])
+            try ui.reportComment(linkedComment, on: clip, from: .sharedLink)
+            try await member.verify("Reporting from a shared link kept the video visible") {
+                $0.works.contains { $0.id == clipID } && $0.reports.contains { $0.target == linkedComment }
+            }
+            try ui.reportPlayingClip(clip, fromDetails: true)
+            try await peer.verify("The author retains the video and all three comments") {
+                $0.works.contains { $0.id == clipID } && $0.comments.contains { $0.id == sheetComment }
+                    && $0.comments.contains { $0.id == detailComment } && $0.comments.contains { $0.id == linkedComment }
+            }
+            try ui.logOut()
+        } catch {
+            if !ui.app.secureTextFields.firstMatch.exists { ui.capture("ReportDestinationFailure") }
+            throw error
+        }
+    }
+
+    @MainActor
     func testTwoMemberCommunityJourney() async throws {
         continueAfterFailure = false
         let environment = ProcessInfo.processInfo.environment
@@ -50,6 +121,54 @@ final class GigiCommunityJourneyTests: XCTestCase {
                 try ui.leaveStudioPreview()
             }
             let clipID = environment["GIGI_QA_SAFETY_CLIP"] ?? environment["TEST_RUNNER_GIGI_QA_SAFETY_CLIP"]
+            if scope == .playerBlock {
+                guard let clipID else { throw CommunityQAError("Supply the new peer's temporary clip for the player block journey.") }
+                try await peer.verify("This run's peer owns the approved test clip", attempts: 120) {
+                    $0.works.contains { $0.id == clipID && $0.authorID == other && $0.kind == "video" && $0.status == "approved" }
+                }
+                try ui.leaveStudioPreview()
+                try ui.signIn(email: peer.email, password: peer.password, owner: other)
+                try ui.openPlayer(id: clipID)
+                XCTAssertFalse(ui.app.buttons["player.block"].exists)
+                XCTAssertFalse(ui.app.buttons["player.report"].exists)
+                try ui.closePlayer()
+                try ui.logOut()
+                try ui.signIn(email: member.email, password: member.password, owner: me)
+                try ui.blockInPlayer(id: clipID, author: peerName)
+                try await member.verify("The block hides the creator's works") {
+                    $0.blocked.contains(other) && !$0.works.contains { $0.authorID == other }
+                }
+                try await peer.verify("The author retains the published clip") { $0.works.contains { $0.id == clipID } }
+                try ui.logOut()
+                return
+            }
+            if scope == .cover {
+                let secondClipID = environment["GIGI_QA_SECOND_CLIP"] ?? environment["TEST_RUNNER_GIGI_QA_SECOND_CLIP"]
+                guard let clipID, let secondClipID, clipID != secondClipID else {
+                    throw CommunityQAError("Supply two different temporary clips for the cover actions journey.")
+                }
+                let ids = Set([clipID, secondClipID])
+                try await peer.verify("Two approved clips owned by the new peer", attempts: 120) { snapshot in
+                    ids.isSubset(of: Set(snapshot.works.filter {
+                        $0.authorID == other && $0.kind == "video" && $0.status == "approved"
+                    }.map(\.id)))
+                }
+                _ = try await member.action("like", ["id": secondClipID, "enabled": "true"])
+                try ui.leaveStudioPreview()
+                try ui.signIn(email: member.email, password: member.password, owner: me)
+                try ui.reportFromCover(id: clipID)
+                try await member.verify("Only the selected clip was reported") {
+                    $0.reports.contains { $0.target == clipID } && !$0.works.contains { $0.id == clipID }
+                        && $0.works.contains { $0.id == secondClipID } && !$0.blocked.contains(other)
+                }
+                try ui.blockFromCover(id: secondClipID, author: peerName)
+                try await member.verify("The blocked creator's clips disappeared") {
+                    $0.blocked.contains(other) && !$0.works.contains { $0.authorID == other }
+                }
+                try await peer.verify("Both original clips remain with the creator") { ids.isSubset(of: Set($0.works.map(\.id))) }
+                try ui.logOut()
+                return
+            }
             if scope == .safety {
                 try ui.leaveStudioPreview()
             }
@@ -212,6 +331,12 @@ final class GigiCommunityJourneyTests: XCTestCase {
             if scope != .creator {
                 try ui.reportLast(peer: peerName, peerID: other)
                 try await member.verify("Reported peer hidden from the reporter") { !$0.dancers.contains { $0.id == other } }
+                if scope == .safety {
+                    try ui.withdrawReport()
+                    try await member.verify("Withdrawing the account report restores the peer") {
+                        $0.reports.isEmpty && $0.dancers.contains { $0.id == other }
+                    }
+                }
             }
             try ui.logOut()
         } catch {
@@ -222,7 +347,7 @@ final class GigiCommunityJourneyTests: XCTestCase {
     }
 }
 
-private enum CommunityQAScope: String { case full, remaining, safety, creator, report, photo, friends, swipe }
+private enum CommunityQAScope: String { case full, remaining, safety, creator, report, photo, friends, swipe, cover, playerBlock }
 
 @MainActor
 private struct CommunityUI {
@@ -529,9 +654,7 @@ private struct CommunityUI {
         capture("ProfileActions")
         try tap(app.buttons["Block"])
         try confirm("Block")
-        try expect(app.alerts["Dancer blocked"], "Block receipt on the refreshed inbox", seconds: 20)
-        capture("BlockReceipt")
-        try tap(app.alerts.buttons["OK"])
+        try acknowledgeBlock(captureAs: "BlockReceipt")
         try expect(app.buttons["messages.findDancers"], "Welcome after blocking the only contact", seconds: 20)
         XCTAssertFalse(app.buttons["messages.thread." + peerID].exists)
     }
@@ -561,8 +684,7 @@ private struct CommunityUI {
         try tap(app.buttons["More actions"])
         try tap(app.buttons["Block"])
         try confirm("Block")
-        try expect(app.alerts["Dancer blocked"], "Single block receipt", seconds: 20)
-        try tap(app.alerts.buttons["OK"])
+        try acknowledgeBlock(captureAs: "ProfileBlockReceipt")
     }
 
     func unblockAndInspectLanguage(peer: String, inspectLanguage: Bool = true) throws {
@@ -588,6 +710,189 @@ private struct CommunityUI {
         try back()
     }
 
+    func swipeToPeerClip(_ clip: CommunityQASnapshot.Work) throws {
+        try tap(app.buttons["Clips"])
+        try tap(app.buttons["All"])
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "clip.card."))
+        let targetCard = app.buttons["clip.card." + clip.id]
+        let grid = app.scrollViews.firstMatch
+        for _ in 0..<12 where !targetCard.exists && grid.exists { grid.swipeUp() }
+        try expect(targetCard, "Temporary clip on the grid")
+        let available = cards.allElementsBoundByIndex
+        guard available.count > 1, let index = available.firstIndex(where: { $0.identifier == "clip.card." + clip.id }) else {
+            throw CommunityQAError("The temporary clip must have a grid neighbor.")
+        }
+        let start = index == 0 ? 1 : index - 1
+        try tap(available[start])
+        try expect(app.buttons["player.surface"], "Neighboring clip opened")
+        let down = start > index
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: down ? 0.28 : 0.70))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: down ? 0.75 : 0.24))
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .fast, thenHoldForDuration: 0)
+        try expectPlayingClip(clip)
+    }
+
+    private func expectPlayingClip(_ clip: CommunityQASnapshot.Work) throws {
+        let surface = app.buttons["player.surface"]
+        try wait("Player showing " + clip.caption, seconds: 15) { surface.exists && surface.value as? String == clip.caption }
+    }
+
+    enum CommentEntry: String { case discussion, details, sharedLink }
+
+    func reportComment(_ id: String, on clip: CommunityQASnapshot.Work, from entry: CommentEntry) throws {
+        switch entry {
+        case .discussion: try playerButton("player.comments")
+        case .details: try playerButton("player.details")
+        case .sharedLink:
+            try expect(app.buttons["Popular"], "Clips root before opening another video")
+            let otherCard = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND identifier != %@",
+                                                              "clip.card.", "clip.card." + clip.id)).firstMatch
+            try tap(otherCard)
+            let surface = app.buttons["player.surface"]
+            try expect(surface, "An unrelated video before opening the shared link")
+            XCTAssertNotEqual(surface.value as? String, clip.caption)
+            let link = try XCTUnwrap(URL(string: "gigi://work/" + clip.id))
+            XCUIDevice.shared.system.open(link)
+        }
+        let title = entry == .discussion ? "Comments" : "Discussion"
+        try expect(app.staticTexts[title], "Current work discussion", seconds: 25)
+        let menu = app.buttons["discussion.options." + id]
+        try tap(menu)
+        if entry == .discussion {
+            try expect(app.buttons["Block Dancer"], "Block the comment author")
+            try expect(app.buttons["Report Dancer"], "Report the comment author")
+            try expect(app.buttons["Report Comment"], "Report this comment")
+            capture("CommentReportActions")
+        }
+        try tap(app.buttons["Report Comment"])
+        try expectReportReasons(title: "Report Comment")
+        if entry == .discussion { capture("CommentReportReasons") }
+        try tap(app.buttons["Cancel"])
+        try expect(menu, "Cancelling a comment report retained the discussion")
+        try tap(menu)
+        try tap(app.buttons["Report Comment"])
+        try tap(app.buttons["Incorrect Content"])
+        try acknowledgeReport(captureAs: "CommentReportReceipt-" + entry.rawValue)
+        try expectPlayingClip(clip)
+        XCTAssertFalse(app.staticTexts[title].exists)
+        capture("PlayerAfterCommentReport-" + entry.rawValue)
+        try playerButton("player.comments")
+        try expect(app.staticTexts["Comments"], "Discussion reopened on the same clip")
+        XCTAssertFalse(menu.exists, "The reported comment must stay hidden after dismissal.")
+        try tap(app.buttons["Close"])
+        try expectPlayingClip(clip)
+    }
+
+    func reportPlayingClip(_ clip: CommunityQASnapshot.Work, fromDetails: Bool = false) throws {
+        try expectPlayingClip(clip)
+        if fromDetails {
+            try playerButton("player.details")
+            try tap(app.buttons["Work options"])
+            try tap(app.buttons["Report Work"])
+        } else {
+            try playerButton("player.report")
+        }
+        try expectReportReasons(title: "Report Work")
+        capture(fromDetails ? "WorkDetailsReportReasons" : "PlayerReportReasons")
+        try tap(app.buttons["Incorrect Content"])
+        try acknowledgeReport(captureAs: fromDetails ? "WorkDetailsReportReceipt" : "PlayerReportReceipt")
+        try expect(app.buttons["Popular"], "Returned to the originating Clips grid")
+        XCTAssertFalse(app.buttons["clip.card." + clip.id].exists)
+        XCTAssertFalse(app.buttons["player.surface"].exists)
+        capture("GridAfterClipReport")
+    }
+
+    func reportFromCover(id: String) throws {
+        try tap(app.buttons["Clips"])
+        let all = app.buttons["All"]
+        try tap(all)
+        let card = app.buttons["clip.card." + id]
+        let more = app.buttons["clip.more." + id]
+        try expect(more, "More button on the temporary video")
+        XCTAssertGreaterThan(more.frame.midX, card.frame.midX)
+        XCTAssertLessThan(more.frame.midY, card.frame.midY)
+        XCTAssertGreaterThanOrEqual(more.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(more.frame.height, 44)
+        capture("ClipCoverMoreButton")
+        try tap(more)
+        try expect(app.buttons["Block Dancer"], "Cover actions for the creator")
+        try expect(app.buttons["Report Clip"], "Cover actions for the video")
+        XCTAssertFalse(app.buttons["player.surface"].exists)
+        capture("ClipCoverActions")
+        try tap(app.buttons["Close"])
+        try tap(more)
+        try tap(app.buttons["Report Clip"])
+        try expectReportReasons(title: "Report Work")
+        try tap(app.buttons["Cancel"])
+        XCTAssertTrue(all.isSelected)
+        try expect(card, "Cancelling the report retained the cover")
+        try tap(more)
+        try tap(app.buttons["Report Clip"])
+        try tap(app.buttons["Incorrect Content"])
+        try acknowledgeReport(captureAs: "ClipCoverReportReceipt")
+        XCTAssertTrue(all.isSelected)
+        XCTAssertFalse(card.exists)
+        XCTAssertFalse(app.buttons["player.surface"].exists)
+    }
+
+    func closePlayer() throws { try playerButton("player.close") }
+
+    func openPlayer(id: String) throws {
+        try tap(app.buttons["Clips"])
+        try tap(app.buttons["All"])
+        try tap(app.buttons["clip.card." + id])
+        try expect(app.buttons["player.surface"], "Opened the temporary clip")
+    }
+
+    func blockInPlayer(id: String, author: String) throws {
+        try openPlayer(id: id)
+        let surface = app.buttons["player.surface"]
+        let original = try XCTUnwrap(surface.value as? String)
+        let block = app.buttons["player.block"]
+        try expect(block, "Direct block control")
+        XCTAssertEqual(block.label, "Block Dancer")
+        XCTAssertFalse(app.buttons["Clip options"].exists)
+        capture("PlayerBlockControl")
+        try playerButton("player.report")
+        try expectReportReasons(title: "Report Work")
+        try tap(app.buttons["Cancel"])
+        try playerButton("player.block")
+        let title = app.staticTexts["Block " + author + "?"]
+        try expect(title, "Confirm the current video's creator")
+        capture("PlayerBlockConfirmation")
+        try tap(app.buttons["Cancel"])
+        try wait("Cancelled block keeps the original clip", seconds: 10) { surface.exists && surface.value as? String == original }
+        try playerButton("player.block")
+        try expect(title, "Confirm the same creator")
+        try tap(app.buttons["block.confirm"])
+        try acknowledgeBlock(captureAs: "PlayerBlockReceipt")
+        XCTAssertTrue(app.buttons["All"].isSelected)
+        XCTAssertFalse(surface.exists)
+        XCTAssertFalse(app.buttons["clip.card." + id].exists)
+    }
+
+    func blockFromCover(id: String, author: String) throws {
+        let popular = app.buttons["Popular"]
+        try tap(popular)
+        let more = app.buttons["clip.more." + id]
+        let grid = app.scrollViews.firstMatch
+        for _ in 0..<10 where !(more.exists && more.isHittable) && grid.exists { grid.swipeUp() }
+        try tap(more)
+        try tap(app.buttons["Block Dancer"])
+        let title = app.staticTexts["Block " + author + "?"]
+        try expect(title, "Confirm the selected cover's creator")
+        try tap(app.buttons["Cancel"])
+        XCTAssertTrue(popular.isSelected)
+        try tap(more)
+        try tap(app.buttons["Block Dancer"])
+        try expect(title, "Reopened creator confirmation")
+        try tap(app.buttons["block.confirm"])
+        try acknowledgeBlock(captureAs: "ClipCoverBlockReceipt")
+        XCTAssertTrue(popular.isSelected)
+        XCTAssertFalse(more.exists)
+        XCTAssertFalse(app.buttons["player.surface"].exists)
+    }
+
     func reportPeerClip(id: String) throws {
         try tap(app.buttons["Clips"])
         try tap(app.buttons["All"])
@@ -601,9 +906,7 @@ private struct CommunityUI {
         try expect(app.buttons["player.surface"], "Cancel keeps the video open")
         try playerButton("player.report")
         try tap(app.buttons["Incorrect Content"])
-        try expect(app.alerts["Report received"], "Video receipt", seconds: 20)
-        capture("VideoReportReceipt")
-        try tap(app.alerts.buttons["OK"])
+        try acknowledgeReport(captureAs: "VideoReportReceipt")
         try expect(app.buttons["Popular"], "Returned to the Clips grid")
         try wait("Hidden reported video and reordered remaining cards", seconds: 12) {
             !self.app.buttons["clip.card." + id].exists && cards.count > 1 && cards.element(boundBy: 0).identifier != firstRemaining
@@ -616,6 +919,11 @@ private struct CommunityUI {
         try tap(app.buttons["Reported Items"])
         try expect(app.staticTexts["Incorrect Content"], "Report preserved in Settings")
         try tap(app.buttons["Withdraw report"])
+        try expect(app.staticTexts["Withdraw this report?"], "Withdrawal confirmation")
+        capture("WithdrawReportConfirmation")
+        try tap(app.buttons["Cancel"])
+        try expect(app.staticTexts["Incorrect Content"], "Cancelled withdrawal preserves the report")
+        try tap(app.buttons["Withdraw report"])
         try confirm("Withdraw Report")
         try expect(app.staticTexts["No reported items"], "Withdrawal keeps the Settings page open", seconds: 15)
         try back()
@@ -626,13 +934,36 @@ private struct CommunityUI {
         try openInbox(peer: peer)
         try openPeerMenu(peer: peer, id: peerID)
         try tap(app.buttons["Report"])
-        let reasons = ["Sexual Content", "Abusive Language", "Religious Discrimination", "Incorrect Content", "Gender Discrimination"]
-        for reason in reasons { try expect(app.buttons[reason], "Report category " + reason) }
+        try expectReportReasons(title: "Report Type")
         capture("ReportCategories")
         try tap(app.buttons["Incorrect Content"])
-        try expect(app.alerts["Report received"], "Acknowledged report", seconds: 20)
-        capture("ReportReceipt")
-        try tap(app.alerts.buttons["OK"])
+        try acknowledgeReport(captureAs: "ReportReceipt")
+    }
+
+    private func expectReportReasons(title: String) throws {
+        try expect(app.staticTexts[title], "Report reason chooser for " + title)
+        for reason in ["Sexual Content", "Abusive Language", "Religious Discrimination", "Incorrect Content", "Gender Discrimination"] {
+            try expect(app.buttons[reason], "Report category " + reason)
+        }
+    }
+
+    private func acknowledgeBlock(captureAs name: String) throws {
+        try acknowledgeReceipt(id: "block.receipt", title: "Dancer blocked", captureAs: name)
+    }
+
+    private func acknowledgeReport(captureAs name: String) throws {
+        try acknowledgeReceipt(id: "report.receipt", title: "Report received", captureAs: name)
+    }
+
+    private func acknowledgeReceipt(id: String, title: String, captureAs name: String) throws {
+        let receipt = app.descendants(matching: .any).matching(identifier: id).firstMatch
+        try expect(receipt, title + " panel", seconds: 20)
+        try expect(receipt.staticTexts[title], title + " title")
+        let acknowledge = receipt.buttons["OK"]
+        try expect(acknowledge, title + " acknowledgement")
+        capture(name)
+        try tap(acknowledge)
+        try wait("Acknowledged receipt disappears", seconds: 8) { !receipt.exists }
     }
 
     func logOut() throws {
@@ -665,10 +996,10 @@ private struct CommunityUI {
 
     private func playerButton(_ title: String) throws {
         let button = app.buttons[title]
-        if !button.isHittable {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
-        }
-        try tap(button)
+        // Restart the player's control timeout before inspecting a transient button.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
+        try wait("Hittable player control " + title, seconds: 8) { button.exists && button.isHittable }
+        button.tap()
     }
 
     private func buttonStarting(_ title: String) -> XCUIElement {
@@ -721,7 +1052,9 @@ private struct CommunityQAError: LocalizedError {
 
 private struct CommunityQASnapshot: Decodable {
     struct Dancer: Decodable { let id: String; let name: String; let handle: String; let city: String? }
-    struct Work: Decodable { let id: String; let authorID: String; let status: String; let kind: String }
+    struct Work: Decodable { let id: String; let authorID: String; let status: String; let kind: String; let caption: String }
+    struct Comment: Decodable { let id: String }
+    let comments: [Comment]
     struct Message: Decodable { let id: String; let senderID: String; let recipientID: String; let text: String; let read: Bool }
     let dancers: [Dancer]
     struct Report: Decodable { let target: String }

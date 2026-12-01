@@ -231,8 +231,13 @@ private final class DancePlayback: ObservableObject {
     }
 }
 
-private enum ClipPanel: String, Identifiable { case creator, discussion, reportClip, reportAuthor
+private enum ClipPanel: String, Identifiable { case creator, discussion
     var id: String { rawValue }
+}
+
+private enum ClipSafetyPanel: String, Identifiable {
+    case report, block
+    var id: Self { self }
 }
 
 struct PlayerScreen: View {
@@ -265,7 +270,7 @@ struct PlayerScreen: View {
         let ids = order ?? playlist(keeping: id)
         let works = ids.compactMap { byID[$0] }
         ClipPager(works: works, initialID: id, close: closePlayer) { work, active, insets, advance in
-            ClipPlayerPage(work: work, active: active, insets: insets, canAdvance: works.count > 1,
+            ClipPlayerPage(work: work, active: active, insets: insets,
                            muted: $muted, advance: advance, closePlayer: closePlayer,
                            refreshing: refreshing, refreshClips: { refresh(keeping: work.id) })
                 .environment(\.artworkAlertsEnabled, active)
@@ -304,7 +309,6 @@ private struct ClipPlayerPage: View {
     let work: Work
     let active: Bool
     let insets: EdgeInsets
-    let canAdvance: Bool
     @Binding var muted: Bool
     let advance: (Int) -> Void
     let closePlayer: () -> Void
@@ -313,7 +317,7 @@ private struct ClipPlayerPage: View {
     @State private var selected = false
     @State private var deferredError: Error?
     @State private var panel: ClipPanel?
-    @State private var blockingCreator = false
+    @State private var safetyPanel: ClipSafetyPanel?
     @State private var pendingRoute: Route?
     @State private var controls = true
     @State private var chromeOpacity = 0.0
@@ -327,6 +331,8 @@ private struct ClipPlayerPage: View {
     @State private var resumeAfterScrub = false
     @State private var loadFailed = false
     @State private var retained: (position: Double, autoplay: Bool)?
+
+    private var showingPanel: Bool { panel != nil || safetyPanel != nil }
 
     var body: some View {
         ZStack {
@@ -346,6 +352,7 @@ private struct ClipPlayerPage: View {
                     .accessibilityAddTraits(.isButton).accessibilityIdentifier("player.surface")
                     .accessibilityAction { if model.playing { model.pause() } else { model.play() } }
                     .accessibilityScrollAction { edge in if edge == .bottom { advance(1) } else if edge == .top { advance(-1) } }
+                    .accessibilityHidden(safetyPanel != nil)
                 VStack {
                     header(work)
                     Spacer()
@@ -363,6 +370,7 @@ private struct ClipPlayerPage: View {
                 .padding(.horizontal, 14)
                 .padding(.top, insets.top).padding(.bottom, insets.bottom)
                 .opacity(chromeOpacity)
+                .accessibilityHidden(safetyPanel != nil)
                 .task {
                     withAnimation(.easeOut(duration: 0.16)) { chromeOpacity = 1 }
                 }
@@ -375,7 +383,7 @@ private struct ClipPlayerPage: View {
             controls = true
             if active {
                 if let error = deferredError { app.present(error); deferredError = nil }
-                if phase == .active && panel == nil && !loadFailed { model.play() }
+                if phase == .active && !showingPanel && !loadFailed { model.play() }
             } else {
                 chromeOpacity = 0
                 resumeWhenActive = false
@@ -386,7 +394,7 @@ private struct ClipPlayerPage: View {
         .onChange(of: muted, initial: true) { _, value in model.setMuted(value) }
         .onDisappear {
             if selected && model.ready {
-                retained = (model.position, model.wantsPlayback || (resume && pendingRoute != nil))
+                retained = (model.position, model.wantsPlayback || (resume && (showingPanel || pendingRoute != nil)))
             }
             visible = false
             selected = false
@@ -395,7 +403,7 @@ private struct ClipPlayerPage: View {
         .task(id: "\(refreshKey)|\(work.media ?? "")") { await load() }
         .onChange(of: phase) { _, next in
             if next == .active {
-                if selected && visible && panel == nil && resumeWhenActive { model.play() }
+                if selected && visible && !showingPanel && resumeWhenActive { model.play() }
                 resumeWhenActive = false
             } else if next == .inactive || next == .background {
                 if model.wantsPlayback { resumeWhenActive = true }
@@ -405,18 +413,22 @@ private struct ClipPlayerPage: View {
         .onChange(of: model.playing) { _, playing in if playing { fadeKey += 1 } else { controls = true } }
         .task(id: fadeKey) {
             try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled && model.playing && !usingVoiceOver && !scrubbing && panel == nil { controls = false }
+            if !Task.isCancelled && model.playing && !usingVoiceOver && !scrubbing && !showingPanel { controls = false }
         }
-        .sheet(item: $panel, onDismiss: {
-            if let destination = pendingRoute { pendingRoute = nil; app.open(destination) }
-            else if selected && resume && phase == .active && visible { model.play() }
-        }) { panel in
+        .sheet(item: $panel, onDismiss: panelDismissed) { panel in
             switch panel {
-            case .reportClip: MediaReportSheet(id: work.id, kind: "work")
-            case .reportAuthor: MediaReportSheet(id: work.authorID, kind: "account")
             case .creator: creatorSheet(work)
             case .discussion: DiscussionSheet(workID: work.id) { route in pendingRoute = route; self.panel = nil }
             }
+        }
+        .fullScreenCover(item: $safetyPanel, onDismiss: panelDismissed) { action in
+            Group {
+                switch action {
+                case .report: MediaReportDialog(id: work.id, kind: "work")
+                case .block: BlockDancerDialog(authorID: work.authorID)
+                }
+            }
+            .presentationBackground(.clear)
         }
     }
 
@@ -424,26 +436,21 @@ private struct ClipPlayerPage: View {
         HStack(spacing: 8) {
             Button { show(.creator) } label: {
                 HStack { CommunityAvatar(dancer: app.data.dancer(work.authorID), size: 32)
-                    Text(app.data.dancer(work.authorID)?.name ?? "Dancer").font(.subheadline.bold())
+                    Text(app.data.dancer(work.authorID)?.name ?? "Dancer").font(.subheadline.bold()).lineLimit(1)
                 }.padding(5).padding(.trailing, 7).background(.black.opacity(0.55), in: Capsule())
             }
             Spacer(minLength: 0)
             if work.authorID != app.userID {
-                Button { show(.reportClip) } label: {
+                Button { showSafety(.report) } label: {
                     Image(systemName: "flag.fill").frame(width: 44, height: 44).contentShape(Rectangle())
                 }.accessibilityLabel("Report clip").accessibilityIdentifier("player.report")
-            }
-            Menu {
-                if work.authorID != app.userID {
-                    Button("Report Dancer") { show(.reportAuthor) }
-                    Button("Block Dancer", role: .destructive) { blockingCreator = true }
+                Button { showSafety(.block) } label: {
+                    CommunityIcon(name: "blockedIcon", size: 24)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
-                Button("Previous Clip") { advance(-1) }.disabled(!canAdvance)
-                Button("Next Clip") { advance(1) }.disabled(!canAdvance)
-                Button("Refresh Clips", action: refreshClips).disabled(refreshing)
-                Button("View Details") { app.open(.work(work.id)) }
-                WorkShareLink(work: work)
-            } label: { Image(systemName: "ellipsis.circle.fill").frame(width: 44, height: 44) }.accessibilityLabel("Clip options")
+                .accessibilityLabel("Block Dancer")
+                .accessibilityIdentifier("player.block")
+            }
             Button(action: closePlayer) {
                 Image(systemName: "xmark")
                     .font(.headline)
@@ -455,9 +462,6 @@ private struct ClipPlayerPage: View {
             .accessibilityLabel("Close player")
             .accessibilityIdentifier("player.close")
         }.shadow(radius: 4)
-        .confirmationDialog("Block this dancer?", isPresented: $blockingCreator, titleVisibility: .visible) {
-            BlockDancerButton(id: work.authorID)
-        }
     }
 
     private func footer(_ work: Work) -> some View {
@@ -504,12 +508,22 @@ private struct ClipPlayerPage: View {
                         .accessibilityLabel("Comments").accessibilityIdentifier("player.comments")
                 }
             }
-            if work.status == "approved" {
-                HStack { WorkReaction(work: work, kind: .like); WorkReaction(work: work, kind: .save); Spacer()
-                    Button("Details") { app.open(.work(work.id)) }.frame(minHeight: 44)
-                        .accessibilityIdentifier("player.details")
-                }.font(.caption.bold())
-            }
+            HStack(spacing: 6) {
+                if work.status == "approved" {
+                    WorkReaction(work: work, kind: .like)
+                    WorkReaction(work: work, kind: .save)
+                }
+                Spacer(minLength: 0)
+                Button(action: refreshClips) {
+                    Image(systemName: "arrow.clockwise").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .disabled(refreshing)
+                .accessibilityLabel("Refresh Clips")
+                .accessibilityIdentifier("player.refresh")
+                WorkShareLink(work: work, iconOnly: true)
+                Button("Details") { app.open(.work(work.id, fromPlayer: true)) }.frame(minHeight: 44)
+                    .accessibilityIdentifier("player.details")
+            }.font(.caption.bold())
         }
         .padding(10).background(.black.opacity(0.58), in: RoundedRectangle(cornerRadius: 14))
         .padding(.bottom, 6)
@@ -540,7 +554,29 @@ private struct ClipPlayerPage: View {
             .foregroundStyle(.black).background(Palette.gradient).presentationDetents([.height(280), .medium])
     }
 
-    private func show(_ value: ClipPanel) { resume = model.playing; model.pause(); panel = value }
+    private func pauseForPanel() {
+        resume = model.wantsPlayback
+        model.pause()
+    }
+
+    private func show(_ value: ClipPanel) {
+        pauseForPanel()
+        panel = value
+    }
+
+    private func showSafety(_ action: ClipSafetyPanel) {
+        pauseForPanel()
+        safetyPanel = action
+    }
+
+    private func panelDismissed() {
+        if let destination = pendingRoute {
+            pendingRoute = nil
+            app.open(destination)
+        } else if selected && resume && phase == .active && visible {
+            model.play()
+        }
+    }
 
     private func report(_ error: Error) {
         loadFailed = true
@@ -558,7 +594,7 @@ private struct ClipPlayerPage: View {
             let url = try await app.mediaURL(reference)
             guard !Task.isCancelled else { return }
             model.prepare(url: url, duration: work.duration, position: retained?.position ?? 0,
-                          autoplay: selected && visible && phase == .active && panel == nil && (retained?.autoplay ?? true), onView: {
+                          autoplay: selected && visible && phase == .active && !showingPanel && (retained?.autoplay ?? true), onView: {
                 guard work.status == "approved" else { return }
                 app.perform("view", ["id": work.id])
             }, onFailure: { message in report(ServiceProblem(message)) })

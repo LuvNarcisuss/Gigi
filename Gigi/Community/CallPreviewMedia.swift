@@ -149,11 +149,11 @@ final class ChatCallMedia: ObservableObject {
             return
         }
         guard cameraPermission != .denied else {
-            onError?("Allow camera access in Settings to use the video preview.")
+            onError?("Allow camera access in Settings to use your camera.")
             return
         }
         guard ChatPreviewCamera.device(at: position) != nil else {
-            onError?("No camera is available for this preview.")
+            onError?("No camera is available on this device.")
             return
         }
         if cameraPermission != .authorized {
@@ -161,7 +161,7 @@ final class ChatCallMedia: ObservableObject {
             guard await isForeground(attempt) else { return }
             cameraDenied = AVCaptureDevice.authorizationStatus(for: .video) == .denied
             guard allowed else {
-                onError?("Allow camera access in Settings to use the video preview.")
+                onError?("Allow camera access in Settings to use your camera.")
                 return
             }
         }
@@ -293,7 +293,7 @@ final class ChatCallMedia: ObservableObject {
             .receive(on: DispatchQueue.main).sink { [weak self] note in
                 guard let self, self.generation == attempt, self.cameraOn || self.configuring else { return }
                 self.pauseForInterruption()
-                if note.name == AVCaptureSession.runtimeErrorNotification { self.onError?("The camera stopped. Resume the preview to try again.") }
+                if note.name == AVCaptureSession.runtimeErrorNotification { self.onError?("The camera stopped. Tap Resume to try again.") }
             }.store(in: &observers)
     }
 

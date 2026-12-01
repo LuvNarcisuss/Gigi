@@ -4,7 +4,7 @@ enum ChatCallMode: String, CaseIterable, Identifiable {
     case voice, video
 
     var id: Self { self }
-    var title: String { self == .voice ? "Voice preview" : "Video preview" }
+    var title: String { self == .voice ? "Voice Call" : "Video Call" }
     var symbol: String { self == .voice ? "phone.fill" : "video.fill" }
 }
 
@@ -28,13 +28,13 @@ struct ChatCallPreview: View {
         ZStack {
             backdrop
             VStack(spacing: 8) {
-                VStack(spacing: 4) {
-                    Text(dancer.name).font(.title.bold())
-                    Text(mode.title).font(.subheadline)
-                }
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 20).padding(.vertical, 10)
-                .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 16))
+                Text(dancer.name)
+                    .font(.title.bold())
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20).padding(.vertical, 10)
+                    .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 16))
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("chat.call.nickname")
                 Spacer()
                 if media.configuring {
                     ProgressView().tint(.white).accessibilityLabel("Checking devices")
@@ -42,7 +42,7 @@ struct ChatCallPreview: View {
                     Button { revision += 1 } label: {
                         controlIcon("play.fill")
                     }
-                    .accessibilityLabel("Resume preview").accessibilityIdentifier("chat.call.resume")
+                    .accessibilityLabel("Resume call").accessibilityIdentifier("chat.call.resume")
                 } else if media.canFlip {
                     Button { Task { await media.flipCamera() } } label: {
                         controlIcon("camera.rotate.fill")
@@ -57,6 +57,8 @@ struct ChatCallPreview: View {
             }
             .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 18)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("chat.call.screen")
         .foregroundStyle(.white).buttonStyle(.plain)
         .preferredColorScheme(.dark).interactiveDismissDisabled()
         .task(id: revision) {
@@ -126,7 +128,7 @@ struct ChatCallPreview: View {
                 Image(systemName: "phone.down.fill").font(.system(size: 25, weight: .bold))
                     .frame(width: 90, height: 54).background(Color.red, in: Capsule())
             }
-            .accessibilityLabel("End preview").accessibilityIdentifier("chat.call.end")
+            .accessibilityLabel("End call").accessibilityIdentifier("chat.call.end")
 
             Button {
                 if media.microphoneDenied { openSettings() }

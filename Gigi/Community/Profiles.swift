@@ -98,6 +98,8 @@ private struct MemberProfile: View {
                 }
             }
             .refreshable { await app.refresh(reorderLists: true) }
+            .allowsHitTesting(safety == nil)
+            .accessibilityHidden(safety != nil)
             if let safety { safetyPanel(safety).disabled(changing) }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -284,47 +286,25 @@ private struct MemberProfile: View {
         }
     }
 
-    @ViewBuilder
     private func safetyPanel(_ panel: SafetyPanel) -> some View {
-        Color.black.opacity(0.58).ignoresSafeArea().onTapGesture { safety = nil }
-        VStack(spacing: 10) {
-            VStack(spacing: 9) {
-                switch panel {
-                case .actions:
-                    HStack(spacing: 22) {
-                        safetyButton("Block", icon: "minus.circle.fill", color: .orange) {
-                            safety = nil
-                            confirmBlock = true
-                        }
-                        safetyButton("Report", icon: "exclamationmark.circle.fill", color: .yellow) { safety = .report }
-                    }.padding(10)
-                case .report:
-                    Text("Report Type").font(.headline)
-                    ForEach(SafetyAction.reasons, id: \.self) { reason in
-                        Button {
-                            moderate(.report(id: dancer.id, kind: "account", reason: reason))
-                        } label: {
-                            Text(reason).font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
-                                .background(.white, in: RoundedRectangle(cornerRadius: 9))
-                        }
+        ReportDialog(onClose: { if !changing { safety = nil } }) {
+            switch panel {
+            case .actions:
+                HStack(spacing: 22) {
+                    ReportDialogButton(title: "Block", icon: "minus.circle.fill", iconColor: .orange) {
+                        safety = nil
+                        confirmBlock = true
+                    }
+                    ReportDialogButton(title: "Report", icon: "exclamationmark.circle.fill") {
+                        safety = .report
                     }
                 }
+                .padding(10)
+            case .report:
+                ReportReasonList(title: "Report Type") { reason in
+                    moderate(.report(id: dancer.id, kind: "account", reason: reason))
+                }
             }
-            .padding(16).foregroundStyle(.black)
-            .background(LinearGradient(colors: [Palette.lime, .white], startPoint: .top, endPoint: .bottom),
-                        in: RoundedRectangle(cornerRadius: 16))
-            Button { safety = nil } label: {
-                CommunityIcon(name: "closeIcon", size: 24).frame(width: 44, height: 44).contentShape(Rectangle())
-            }.accessibilityLabel("Close")
-        }.padding(.horizontal, 40)
-    }
-
-    private func safetyButton(_ label: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: icon).font(.title).foregroundStyle(color)
-                Text(label).font(.footnote).foregroundStyle(.white)
-            }.frame(maxWidth: .infinity, minHeight: 84).background(.black, in: RoundedRectangle(cornerRadius: 10))
         }
     }
 }
